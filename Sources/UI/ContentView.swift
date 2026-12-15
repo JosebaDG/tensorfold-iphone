@@ -210,13 +210,14 @@ struct ContentView: View {
                         }
                         Menu("Expert cache (\(EngineMemory.formatMB(chat.cacheMB)))") {
                             ForEach(chat.selectedModel.cacheChoicesMB, id: \.self) { mb in
+                                let title = CacheDeExpertos.menuTitle(mb: mb, size: EngineMemory.formatMB(mb))
                                 Button {
                                     chat.updateCacheMB(mb)
                                 } label: {
                                     if mb == chat.cacheMB {
-                                        Label(EngineMemory.formatMB(mb), systemImage: "checkmark")
+                                        Label(title, systemImage: "checkmark")
                                     } else {
-                                        Text(EngineMemory.formatMB(mb))
+                                        Text(title)
                                     }
                                 }
                             }

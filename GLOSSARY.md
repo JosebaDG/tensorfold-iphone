@@ -39,3 +39,7 @@ _Avoid_: engine, runtime, librería
 **Pin**:
 El commit del **motor** con el que se compila la app.
 _Avoid_: hash, versión del engine
+
+**Máxima velocidad**:
+La opción de 5120 MB de **caché de expertos** en el menú. Un poco más rápida que el defecto de 12 GB, con más pico.
+_Avoid_: max speed, fastest

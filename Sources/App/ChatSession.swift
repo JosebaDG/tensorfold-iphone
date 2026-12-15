@@ -113,11 +113,14 @@ final class ChatSession: ObservableObject {
         }
 
         self.selectedModel = initial
+        let storedCache = UserDefaults.standard.integer(forKey: initial.cacheDefaultsKey)
         self.cacheMB = EngineMemory.effectiveCacheMB(for: initial)
         self.contextTokens = ContextWindow.resolved(UserDefaults.standard.integer(forKey: ContextWindow.defaultsKey))
         refreshModelFolders()
         let built = Bundle.main.executablePath.flatMap { try? FileManager.default.attributesOfItem(atPath: $0)[.modificationDate] as? Date }
-        EventLog.add("app start, built \(built?.ISO8601Format() ?? "?"), model \(initial.rawValue)")
+        let ram = ProcessInfo.processInfo.physicalMemory
+        EventLog.add("app start, built \(built?.ISO8601Format() ?? "?"), model \(initial.rawValue), caché de expertos \(self.cacheMB) MB, guardada \(storedCache) MB, ram \(ram)")
+        print("TF caché de expertos \(self.cacheMB) MB, guardada \(storedCache) MB, ram \(ram)")
     }
 
     private func autochatPrompt() -> String? {

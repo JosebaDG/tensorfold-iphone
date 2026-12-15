@@ -12,7 +12,7 @@ En modo normal, el caso `qwen4` de `ModelFamily.cacheChoicesMB` llega hasta 4096
 
 `FastMode.isOn ? FastMode.cacheChoicesMB : [1024, 1536, 2048, 2560, 3072, 3584, 4096]`
 
-En `main` el modo rápido terminaba en 3008 MB (`[1024, 1536, 2048, 2560, 3008]`) y el modo normal en 2048 MB (`[256, 512, 1024, 1536, 2048]`). El valor por defecto no cambia: 2560 MB en rápido y 1536 MB en normal.
+En `main` el modo rápido terminaba en 3008 MB (`[1024, 1536, 2048, 2560, 3008]`) y el modo normal en 2048 MB (`[256, 512, 1024, 1536, 2048]`). En 8 GB el defecto sigue siendo el del autor: 2560 MB en modo rápido y 1536 MB en modo normal. En un iPhone que informa al menos ~11 GiB (un 12 GB informa un poco menos de 12 GiB), si no hay elección guardada, el defecto pasa a 3584 MB. La elección guardada se conserva. 5120 sigue en el menú como máxima velocidad.
 
 La caché que se aplica sigue limitada en ejecución por `EngineMemory.effectiveCacheMB`. Lee `os_proc_available_memory()`, resta `ModelFamily.engineNeedMB` (1800 MB en rápido, 2900 MB en normal), redondea hacia abajo a múltiplos de 64 MB y deja un mínimo de 128 MB.
 

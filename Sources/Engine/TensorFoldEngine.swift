@@ -261,10 +261,15 @@ public enum EngineMemory {
         mb >= 1024 ? String(format: "%.1f GB", Double(mb) / 1024.0) : "\(mb) MB"
     }
 
-    /// Computes effective cache size in MB: reads user preference (or env override), capped to fit process memory.
+    /// Caché de expertos que cabe: la elección guardada, si la hay; si no, el defecto según la RAM.
+    /// En 8 GB ese defecto es el del autor (`defaultCacheMB`). El tope en vivo recorta si no cabe.
     public static func effectiveCacheMB(for family: ModelFamily, requestedMB: Int? = nil) -> Int {
         let stored = UserDefaults.standard.integer(forKey: family.cacheDefaultsKey)
-        let want = requestedMB ?? (stored > 0 ? stored : family.defaultCacheMB)
+        let want = requestedMB ?? CacheDeExpertos.resolved(
+            storedMB: stored,
+            physicalMemory: ProcessInfo.processInfo.physicalMemory,
+            authorDefaultMB: family.defaultCacheMB
+        )
         let availableMB = Int(availableBytes() / 1048576)
         guard availableMB > 0 else { return want }
         let fits = max(128, (availableMB - family.engineNeedMB) / 64 * 64)
