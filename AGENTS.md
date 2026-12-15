@@ -29,4 +29,6 @@ Al compilar, firmar o instalar en el iPhone, lee `docs/mac.md`. Al tocar código
 ## Estado
 Ventana en el menú (4096, 8192, 12288, 16384; defecto 4096): SHA d162b05. Medidas 8192 y 16384 en el iPhone, caché 5120 en modo rápido, sin jetsam (SHA 1fc601b).
 Instalada en el iPhone 17 Pro Max: 1fc601b, com.josebadg.tensorfold, permiso de memoria: sí
+Medidas 12 GB (#3, cierra #8): SHA 31c908e, crudo en `benchmarks/iphone17promax-12gb-2026-12-15.jsonl`. Recomendación: caché 3584 MB por defecto (misma velocidad que 4096), 5120 como opción de máxima velocidad (sin validar en sesión larga). Siguiente: #6 (caché por defecto según la RAM), desbloqueada.
+Ciclo iOS: comandos verificados en 38b30c8 (captura con `xcrun devicectl device capture screenshot`; no hay `devicectl device syslog`).
 Pendiente del ciclo en el dispositivo: #4 (menú de ventana) y #5 (selector de carpetas, con dos carpetas en «TF Qwen4»).
