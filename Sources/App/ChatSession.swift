@@ -81,6 +81,8 @@ final class ChatSession: ObservableObject {
     @Published var checking = false
 
     private let queue = DispatchQueue(label: "tensorfold.engine.serial", qos: .userInitiated)
+    /// Solo existe con `-tfTelemetry`. Si no, no se abre Documents/telemetry.
+    private var telemetry: TelemetryWriter?
     private nonisolated(unsafe) var engine: TensorFoldEngine?
     private var stopFlag: StopFlag?
     private var turnStartedAt = Date.distantPast
@@ -144,6 +146,11 @@ final class ChatSession: ObservableObject {
         EventLog.add("app start, built \(built?.ISO8601Format() ?? "?"), model \(initial.rawValue), caché de expertos \(self.cacheMB) MB, guardada \(storedCache) MB, ram \(ram)")
         EventLog.add("menú caché [\(menu)]; activa \(CacheDeExpertos.menuTitle(mb: self.cacheMB))")
         print("TF caché de expertos \(self.cacheMB) MB (\(CacheDeExpertos.menuTitle(mb: self.cacheMB))), guardada \(storedCache) MB, ram \(ram), menú [\(menu)]")
+        telemetry = TelemetryWriter.startIfRequested(cacheMB: cacheMB, contextTokens: contextTokens)
+    }
+
+    private func noteTelemetry(event: String, decodeTokPerSec: Double? = nil) {
+        telemetry?.update(event: event, cacheMB: cacheMB, contextTokens: contextTokens, decodeTokPerSec: decodeTokPerSec)
     }
 
     /// Borra solo una carpeta de prueba, de menos de 1 MB. Nunca el modelo.
@@ -274,6 +281,7 @@ final class ChatSession: ObservableObject {
         let effectiveCache = EngineMemory.effectiveCacheMB(for: family, requestedMB: cacheMB)
         cacheMB = effectiveCache
         phase = .loading
+        noteTelemetry(event: "load")
         status = "loading \(family.shortName) · window \(contextTokens) · cache \(EngineMemory.formatMB(effectiveCache)) · limit \(EngineMemory.formatGiB(EngineMemory.availableBytes()))"
         print("TF before load [\(family.rawValue)]: \(status), footprint \(EngineMemory.formatGiB(EngineMemory.footprint().now)), thermal \(ProcessInfo.processInfo.thermalState.rawValue)")
 
@@ -305,6 +313,7 @@ final class ChatSession: ObservableObject {
                     self.engine = newEngine
                     self.contextUsed = 0
                     self.phase = .ready
+                    self.noteTelemetry(event: "idle")
                     self.engineNote = stats.note
                     self.status = String(
                         format: "loaded %@ in %.1f s · window %d · cache %@ · peak %@",
@@ -324,6 +333,7 @@ final class ChatSession: ObservableObject {
                 DispatchQueue.main.async {
                     progressTimer?.invalidate()
                     self.phase = .failed(msg)
+                    self.noteTelemetry(event: "idle")
                 }
             }
         }
@@ -410,6 +420,7 @@ final class ChatSession: ObservableObject {
         messages.append(ChatMessage(role: .assistant, text: ""))
         let index = messages.count - 1
         phase = .generating
+        noteTelemetry(event: "generation")
         turnStartedAt = Date()
         EventLog.add("turn start, prompt \(text.count) chars, message \(index)")
         if autochatPrompt() == nil || Self.voiceTest { onTurnStart?() }
@@ -437,7 +448,9 @@ final class ChatSession: ObservableObject {
             DispatchQueue.main.async {
                 let stopped = flag.isStopped
                 self.stopFlag = nil
+                self.noteTelemetry(event: "generation", decodeTokPerSec: stats.decodeTokPerSec)
                 self.phase = .ready
+                self.noteTelemetry(event: "idle")
                 self.onAssistantDone?()
                 EventLog.add("turn end, rc \(stats.rc) \(stats.errorName), prefill \(stats.promptTokens) tok" + String(format: " %.2f s, decode ", stats.prefillSeconds) + "\(stats.generatedTokens) tok" + String(format: " %.1f tok/s, stopped ", stats.decodeTokPerSec) + "\(stopped)")
                 // A stopped answer says so: a turn that ends after a word or two must not look like a hang.

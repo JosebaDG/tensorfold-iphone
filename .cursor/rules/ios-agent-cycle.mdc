@@ -29,7 +29,10 @@ Bucle cerrado: **compilar → instalar → interactuar → telemetría → arreg
 - Criterio: sin solapamientos, textos cortados, bloqueos ni estados vacíos. Recorre el flujo completo: cargar el modelo, cambiar la caché, la ventana y la carpeta, y chatear.
 
 ## 4. Telemetría y rendimiento
-- Logs: `xcrun devicectl device syslog` no existe. `log collect --device-udid <UDID>` responde `Must be root to collect logs from attached device` **(no sirve sin root)**. Lo que sí se puede leer sin root es la salida del lanzamiento y los archivos de la app en Documents (por ejemplo `Documents/benchmark/results.jsonl`).
+- Logs: `xcrun devicectl device syslog` no existe. `log collect --device-udid <UDID>` responde `Must be root to collect logs from attached device` **(no sirve sin root)**. Lo que sí se puede leer sin root es la salida del lanzamiento y los archivos de la app en Documents (por ejemplo `Documents/benchmark/results.jsonl` y `Documents/telemetry/<fecha>.jsonl`).
+- Un ciclo en el Mac: `scripts/iphone-telemetry.sh`. Lista Documentos en solo lectura, compila o reutiliza el .app, instala encima, lanza con `-tfTelemetry` y saca la captura y los JSONL con `copy from`. No usa `copy to` ni `--remove-existing-content`.
+- Memoria de la app, solo si el proceso se lanzó con `-tfTelemetry`: cada 2 s una línea en `Documents/telemetry/yyyy-MM-dd.jsonl` con `footprintBytes`, `availableBytes`, `thermal`, `cacheMB`, `contextTokens` y `event` (`load`, `generation` o `idle`). `decodeTokPerSec` solo en `generation`. Sin el argumento no se crea el fichero.
+- Informes de jetsam: no hay un subcomando `diagnostics`. Sirve `xcrun devicectl device info files --device <UDID> --domain-type systemCrashLogs --domain-identifier Jetsam --no-recurse` **(verificado)**. El identificador no filtra: sale la raíz de informes, con `JetsamEvent-*.ips`. Copiar uno es `copy from` de solo lectura. No hay `devicectl device syslog`.
 - Trazas: `xcrun xctrace record --device <UDID> --template "Time Profiler" --launch -- com.josebadg.tensorfold`, o Allocations / VM Tracker para la memoria.
 - Memoria: el pico de `phys_footprint`, el mínimo de `os_proc_available_memory()` e informes JetsamEvent. En este repo, la memoria es lo crítico (caché de expertos y ventana).
 - MetricKit para tendencias entre versiones.
