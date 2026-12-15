@@ -287,6 +287,7 @@ final class ChatSession: ObservableObject {
 
         let config = EngineConfig(modelDir: dir, contextTokens: contextTokens, cacheMB: effectiveCache)
         let newEngine = EngineFactory.make(family)
+        let autochat = autochatPrompt() != nil
         engineNote = ""
         // Fast mode's first load writes the 2-bit expert file (about 8 GB, 18 s on an iPhone 16 Pro Max): a progress
         // line from the size of the file being written, until the load ends.
@@ -307,7 +308,9 @@ final class ChatSession: ObservableObject {
         queue.async {
             do {
                 let stats = try newEngine.load(config: config)
-                self.primeLater(newEngine)
+                if TelemetryLog.primeBeforeReply(autochat: autochat) {
+                    self.primeLater(newEngine)
+                }
                 DispatchQueue.main.async {
                     progressTimer?.invalidate()
                     self.engine = newEngine
@@ -482,6 +485,7 @@ final class ChatSession: ObservableObject {
                     print("TF rc \(stats.rc) " + self.status + " · thermal \(ProcessInfo.processInfo.thermalState.rawValue)")
                     print("TF after turn: footprint \(EngineMemory.formatGiB(stats.currentFootprintBytes)), available \(EngineMemory.formatGiB(EngineMemory.availableBytes()))")
                     self.engine = nil
+                    self.telemetry?.flush()
                     let finish = {
                         self.queue.async {
                             eng.close()

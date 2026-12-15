@@ -2,6 +2,11 @@ import XCTest
 @testable import TelemetryLog
 
 final class TelemetryLogTests: XCTestCase {
+    func testAutochatDoesNotPrimeBeforeTheReply() {
+        XCTAssertFalse(TelemetryLog.primeBeforeReply(autochat: true))
+        XCTAssertTrue(TelemetryLog.primeBeforeReply(autochat: false))
+    }
+
     func testOffUnlessTheArgumentIsPresent() {
         XCTAssertFalse(TelemetryLog.enabled(arguments: ["TensorFold"]))
         XCTAssertTrue(TelemetryLog.enabled(arguments: ["TensorFold", "-tfTelemetry"]))

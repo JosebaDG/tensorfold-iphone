@@ -29,6 +29,10 @@ final class TelemetryWriter {
         url = dir.appendingPathComponent(TelemetryLog.fileName(for: Date()))
     }
 
+    func flush() {
+        queue.sync {}
+    }
+
     func update(event: String, cacheMB: Int, contextTokens: Int, decodeTokPerSec: Double? = nil) {
         self.event = event
         self.cacheMB = cacheMB

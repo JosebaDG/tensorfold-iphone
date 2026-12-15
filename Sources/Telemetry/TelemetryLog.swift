@@ -51,6 +51,12 @@ public enum TelemetryLog {
         arguments.contains("-tfTelemetry")
     }
 
+    /// Headless autochat leaves the system message unset. Priming then fails with
+    /// Qwen4ScratchFull and the reply dies (`Qwen4EngineFailed`).
+    public static func primeBeforeReply(autochat: Bool) -> Bool {
+        !autochat
+    }
+
     /// `Documents/telemetry/2026-12-15.jsonl`
     public static func fileName(for date: Date, timeZone: TimeZone = .current) -> String {
         let formatter = DateFormatter()
