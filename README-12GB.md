@@ -18,11 +18,9 @@ La caché que se aplica sigue limitada en ejecución por `EngineMemory.effective
 
 ## Dónde está
 
-- `Sources/Engine/TensorFoldEngine.swift`, línea 53: caso `qwen4` de `cacheChoicesMB`.
-- Líneas 58-61 del mismo archivo: `engineNeedMB`.
-- Línea 166: `FastMode.cacheChoicesMB`.
-- Líneas 240-242 y 253-260: `availableBytes()` (`os_proc_available_memory`) y `effectiveCacheMB`.
-- `Sources/UI/ContentView.swift`, líneas 211-223: menú «Expert cache».
+- `Sources/Engine/TensorFoldEngine.swift`: `ModelFamily.cacheChoicesMB` (caso `qwen4`), `ModelFamily.engineNeedMB`, `FastMode.cacheChoicesMB`, `EngineMemory.availableBytes` y `EngineMemory.effectiveCacheMB`.
+- `Sources/UI/ContentView.swift`: menú «Expert cache».
+- Quién mide cada tamaño, y qué línea está libre, está en `MESA.md`.
 
 ## Cómo probarlo
 
