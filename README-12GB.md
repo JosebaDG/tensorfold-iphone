@@ -34,16 +34,16 @@ Compilación del simulador (Xcode 27.2, Debug, destino `generic/platform=iOS Sim
 
 ## Medidas en iPhone 17 Pro Max (12 GB)
 
-15 dic 2026, modo rápido, 200 tokens de salida, temperatura 0. Modelo Qwen4-35B-A3B-NVFP4, pin del motor `dfc9e456c`, SHA `1fc601bf21036d4fbf575a99ba2f9c348be149f8`, iOS 27.2.1, iPhone18,2. Modo de bajo consumo: no. El estado térmico era serio durante toda la pasada. Ninguna combinación acabó en jetsam.
+Modo rápido, 200 tokens, temperatura 0. Dispositivo: iPhone 17 Pro Max (`iPhone18,2`). iOS 27.2.1. Commit `1fc601bf21036d4fbf575a99ba2f9c348be149f8`. Pin del motor `dfc9e456c`. Modo de bajo consumo: no. El JSONL está en `benchmarks/iphone17promax-12gb-2026-12-15.jsonl`.
 
-| Caché MB | Ventana | Modo | Carga s | Decode tok/s | Prefill tok/s | Pico MB | Mín. disponible MB | Estado |
-| --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| 2560 | 4096 | rápido | 8.0 | 9.7 | 22.6 | 3298 | 2845 | ok |
-| 3584 | 4096 | rápido | 6.1 | 11.7 | 26.4 | 4325 | 1818 | ok |
-| 4096 | 4096 | rápido | 5.5 | 11.7 | 27.5 | 4841 | 1302 | ok |
-| 4608 | 4096 | rápido | 5.9 | 12.0 | 28.8 | 5354 | 789 | ok |
-| 5120 | 4096 | rápido | 5.4 | 12.2 | 29.2 | 5867 | 276 | ok |
-| 5120 | 8192 | rápido | 5.4 | 12.4 | 29.3 | 5959 | 184 | ok |
-| 5120 | 16384 | rápido | 5.4 | 12.5 | 29.5 | 6141 | 2 | ok |
+| Caché MB | Ventana | tok/s | Pico MB |
+| --- | --- | --- | --- |
+| 2560 | 4096 | 9.7 | 3298 |
+| 3584 | 4096 | 11.7 | 4325 |
+| 4096 | 4096 | 11.7 | 4841 |
+| 4608 | 4096 | 12.0 | 5354 |
+| 5120 | 4096 | 12.2 | 5867 |
+| 5120 | 8192 | 12.4 | 5959 |
+| 5120 | 16384 | 12.5 | 6141 |
 
-En la ventana 4096, más caché fue más rápido en cada salto. 5120 MB es la más rápida que cupo (12.2 tok/s, 276 MB libres). Con esa misma caché, 8192 y 16384 también terminaron; en 16384 quedaban 2 MB, así que cabe pero sin margen. El defecto de la app sigue en 2560 MB hasta que se decida subirlo.
+El salto grande es de 2560 a 3584 (+21%). 3584 y 4096 dan la misma velocidad. De 3584 a 5120 se gana solo un +4% de velocidad a cambio de +1.5 GB de pico. Subir la ventana de 4096 a 16384 cuesta +274 MB y no baja la velocidad. Defecto recomendado para 12 GB: caché de expertos de 3584 MB, con 5120 como opción de velocidad máxima (aún sin validar en sesiones largas frente al jetsam).
