@@ -31,3 +31,19 @@ Compila en Xcode e instala en un iPhone de 12 GB. Activa el modo rápido en el m
 `Sources/Engine/TensorFoldEngine.swift` se restauró desde `main` y solo se volvieron a aplicar los cambios de caché (listas de `FastMode.cacheChoicesMB` y del caso `qwen4` de `ModelFamily.cacheChoicesMB`, con sus comentarios).
 
 Compilación del simulador (Xcode 27.2, Debug, destino `generic/platform=iOS Simulator`, 15 dic 2026): correcta (`BUILD SUCCEEDED`).
+
+## Medidas en iPhone 17 Pro Max (12 GB)
+
+15 dic 2026, modo rápido, 200 tokens de salida, temperatura 0. Modelo Qwen4-35B-A3B-NVFP4, pin del motor `dfc9e456c`, SHA `1fc601bf21036d4fbf575a99ba2f9c348be149f8`, iOS 27.2.1, iPhone18,2. Modo de bajo consumo: no. El estado térmico era serio durante toda la pasada. Ninguna combinación acabó en jetsam.
+
+| Caché MB | Ventana | Modo | Carga s | Decode tok/s | Prefill tok/s | Pico MB | Mín. disponible MB | Estado |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| 2560 | 4096 | rápido | 8.0 | 9.7 | 22.6 | 3298 | 2845 | ok |
+| 3584 | 4096 | rápido | 6.1 | 11.7 | 26.4 | 4325 | 1818 | ok |
+| 4096 | 4096 | rápido | 5.5 | 11.7 | 27.5 | 4841 | 1302 | ok |
+| 4608 | 4096 | rápido | 5.9 | 12.0 | 28.8 | 5354 | 789 | ok |
+| 5120 | 4096 | rápido | 5.4 | 12.2 | 29.2 | 5867 | 276 | ok |
+| 5120 | 8192 | rápido | 5.4 | 12.4 | 29.3 | 5959 | 184 | ok |
+| 5120 | 16384 | rápido | 5.4 | 12.5 | 29.5 | 6141 | 2 | ok |
+
+En la ventana 4096, más caché fue más rápido en cada salto. 5120 MB es la más rápida que cupo (12.2 tok/s, 276 MB libres). Con esa misma caché, 8192 y 16384 también terminaron; en 16384 quedaban 2 MB, así que cabe pero sin margen. El defecto de la app sigue en 2560 MB hasta que se decida subirlo.
