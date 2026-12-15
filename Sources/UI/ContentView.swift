@@ -210,7 +210,7 @@ struct ContentView: View {
                         }
                         Menu("Expert cache (\(EngineMemory.formatMB(chat.cacheMB)))") {
                             ForEach(chat.selectedModel.cacheChoicesMB, id: \.self) { mb in
-                                let title = CacheDeExpertos.menuTitle(mb: mb, size: EngineMemory.formatMB(mb))
+                                let title = CacheDeExpertos.menuTitle(mb: mb)
                                 Button {
                                     chat.updateCacheMB(mb)
                                 } label: {
@@ -570,6 +570,17 @@ struct ContentView: View {
                     .font(.caption)
                     .foregroundStyle(TFTheme.textMuted)
                     .padding(.top, 2)
+                if ProcessInfo.processInfo.arguments.contains("-tfCacheMenu") {
+                    VStack(alignment: .leading, spacing: 2) {
+                        ForEach(chat.selectedModel.cacheChoicesMB, id: \.self) { mb in
+                            let title = CacheDeExpertos.menuTitle(mb: mb)
+                            Text(mb == chat.cacheMB ? "✓ \(title)" : title)
+                                .font(.caption2.monospaced())
+                                .foregroundStyle(mb == chat.cacheMB ? TFTheme.lavender : TFTheme.textMuted)
+                        }
+                    }
+                    .padding(.top, 6)
+                }
             }
 
             // Quick model switcher pills

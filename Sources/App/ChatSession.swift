@@ -119,8 +119,10 @@ final class ChatSession: ObservableObject {
         refreshModelFolders()
         let built = Bundle.main.executablePath.flatMap { try? FileManager.default.attributesOfItem(atPath: $0)[.modificationDate] as? Date }
         let ram = ProcessInfo.processInfo.physicalMemory
+        let menu = initial.cacheChoicesMB.map { CacheDeExpertos.menuTitle(mb: $0) }.joined(separator: ", ")
         EventLog.add("app start, built \(built?.ISO8601Format() ?? "?"), model \(initial.rawValue), caché de expertos \(self.cacheMB) MB, guardada \(storedCache) MB, ram \(ram)")
-        print("TF caché de expertos \(self.cacheMB) MB, guardada \(storedCache) MB, ram \(ram)")
+        EventLog.add("menú caché [\(menu)]; activa \(CacheDeExpertos.menuTitle(mb: self.cacheMB))")
+        print("TF caché de expertos \(self.cacheMB) MB (\(CacheDeExpertos.menuTitle(mb: self.cacheMB))), guardada \(storedCache) MB, ram \(ram), menú [\(menu)]")
     }
 
     private func autochatPrompt() -> String? {

@@ -60,7 +60,12 @@ public enum ModelFamily: String, CaseIterable, Identifiable, Sendable {
         // (peak 4.65 GiB). 3008 is offered to try in the app; the default stays 2560.
         // Larger values target 12 GB iPhones (e.g. iPhone 17 Pro Max). EngineMemory.effectiveCacheMB still
         // caps the cache at runtime from available memory.
-        case .qwen4: return FastMode.isOn ? FastMode.cacheChoicesMB : [1024, 1536, 2048, 2560, 3072, 3584, 4096]
+        case .qwen4:
+            let author = FastMode.isOn ? FastMode.cacheChoicesMB : [1024, 1536, 2048, 2560, 3072, 3584, 4096]
+            return CacheDeExpertos.menuChoices(
+                physicalMemory: ProcessInfo.processInfo.physicalMemory,
+                authorChoices: author
+            )
         }
     }
 
@@ -258,7 +263,7 @@ public enum EngineMemory {
     }
 
     public static func formatMB(_ mb: Int) -> String {
-        mb >= 1024 ? String(format: "%.1f GB", Double(mb) / 1024.0) : "\(mb) MB"
+        CacheDeExpertos.formatMB(mb)
     }
 
     /// Caché de expertos que cabe: la elección guardada, si la hay; si no, el defecto según la RAM.
@@ -270,10 +275,13 @@ public enum EngineMemory {
             physicalMemory: ProcessInfo.processInfo.physicalMemory,
             authorDefaultMB: family.defaultCacheMB
         )
-        let availableMB = Int(availableBytes() / 1048576)
-        guard availableMB > 0 else { return want }
-        let fits = max(128, (availableMB - family.engineNeedMB) / 64 * 64)
-        return min(want, fits)
+        return CacheDeExpertos.capped(
+            want: want,
+            availableMB: Int(availableBytes() / 1048576),
+            engineNeedMB: family.engineNeedMB,
+            physicalMemory: ProcessInfo.processInfo.physicalMemory,
+            choices: family.cacheChoicesMB
+        )
     }
 }
 
