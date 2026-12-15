@@ -30,14 +30,6 @@ Compila en Xcode e instala en un iPhone de 12 GB. Activa el modo rápido en el m
 
 ## Estado conocido
 
-`Sources/Engine/TensorFoldEngine.swift` se reescribió en el commit `9f0d17f` y sigue igual que en ese commit. El archivo difiere de `main`.
+`Sources/Engine/TensorFoldEngine.swift` se restauró desde `main` y solo se volvieron a aplicar los cambios de caché (listas de `FastMode.cacheChoicesMB` y del caso `qwen4` de `ModelFamily.cacheChoicesMB`, con sus comentarios).
 
-Esta versión llama a `tf_qwen4_load`, `tf_qwen4_generate` y `tf_qwen4_last_error`. `main` y el stub del simulador (`Sources/Engine/Simulator/tfqwen4_simulator_stub.c`) usan `tf_qwen4_open`, `tf_qwen4_chat`, `tf_qwen4_prime` y `tf_qwen4_greedy`. El encabezado del motor fijado en `ENGINE_PINS.json` (`ThinkOffApp/TensorFold` `dfc9e456c`, `tools/ios/tfqwen4.h`) declara esas cuatro funciones. `load`, `generate` y `last_error` no están en ese encabezado. `tf_qwen4_reset` y `tf_qwen4_close` sí están en `main`, en el stub y en esta rama.
-
-`SimulatorStandInEngine` está declarado dos veces en este archivo, bajo `#if targetEnvironment(simulator)`: un `enum` en la línea 498 y una `class` en la 507. `Sources/Engine/Simulator/SimulatorStandInEngine.swift` declara una tercera clase con el mismo nombre, la de `main`. El enum lee `TF_SIMULATOR_STANDIN`; el archivo de `main` lee `TF_SIM_STANDIN`. En un binario de dispositivo ese `#if` no entra en la compilación.
-
-`Qwen4Engine.prime()` (líneas 483-486) devuelve `TurnStats(rc: 0)` y no llama a `tf_qwen4_prime`. `Qwen4Engine.greedyCheck` (líneas 460-481) no llama a `tf_qwen4_greedy`: deja los ids vacíos y fuerza `matched = true`. En `main`, `prime()` llama a `tf_qwen4_prime` y `greedyCheck` llama a `tf_qwen4_greedy`. Además, `load` (línea 408) usa el estático `launchFourBit` sin `Self.`, y Swift lo rechaza como miembro de instancia.
-
-La rama puede no compilar hasta restaurar `TensorFoldEngine.swift` desde `main` y volver a aplicar solo los dos cambios de caché (las listas de las líneas 53 y 166).
-
-Compilación del simulador (Xcode 27.2, Debug, destino genérico `iphonesimulator`, 15 dic 2026): falló en `TensorFoldEngine.swift` por la redeclaración de `SimulatorStandInEngine`, los símbolos `tf_qwen4_load` / `tf_qwen4_generate` / `tf_qwen4_last_error` y el uso de `launchFourBit`.
+Compilación del simulador (Xcode 27.2, Debug, destino `generic/platform=iOS Simulator`, 15 dic 2026): correcta (`BUILD SUCCEEDED`).

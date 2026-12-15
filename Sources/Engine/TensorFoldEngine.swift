@@ -46,10 +46,13 @@ public enum ModelFamily: String, CaseIterable, Identifiable, Sendable {
 
     public var cacheChoicesMB: [Int] {
         switch self {
-        // 8 GB devices: keep lower options. On 12 GB (iPhone 17 Pro Max etc.) higher caches are safe.
-        // EngineMemory.effectiveCacheMB caps automatically to available process memory.
-        // Fast mode measurements (iPhone 16 Pro Max, 11 Dec 2026): 2560 MB ~11.1 tok/s, 3008 MB ~11.6 tok/s.
-        // Higher values (3584+) expected to further reduce expert flash reads on 12 GB devices.
+        // On the 8 GB iPhone 16 Pro Max a 3072 MB cache ran the whole phone out of memory
+        // and 2560 MB was slower than 1536 MB (9 Dec 2026). The limit is the phone's memory, not the app's.
+        // Fast mode: its always-loaded weights are 1.1 GB smaller. With the 2-bit expert file (iPhone 16 Pro Max,
+        // 11 Dec 2026, forced 400): 1536 MB 9.2-9.9 tok/s, 2560 MB 11.1 tok/s (peak 4.21 GiB), 3008 MB 11.6 tok/s
+        // (peak 4.65 GiB). 3008 is offered to try in the app; the default stays 2560.
+        // Larger values target 12 GB iPhones (e.g. iPhone 17 Pro Max). EngineMemory.effectiveCacheMB still
+        // caps the cache at runtime from available memory.
         case .qwen4: return FastMode.isOn ? FastMode.cacheChoicesMB : [1024, 1536, 2048, 2560, 3072, 3584, 4096]
         }
     }
@@ -159,10 +162,12 @@ public extension TensorFoldEngine {
 public enum FastMode {
     public static let defaultsKey = "tf.qwen4.fastMode"
     public static var isOn: Bool { UserDefaults.standard.bool(forKey: defaultsKey) }
-    /// Default measured on 8 GB devices. On 12 GB (iPhone 17 Pro / Pro Max / Air) higher values are safe and improve sustained tok/s.
+    /// iPhone 16 Pro Max, 2-bit expert file, forced 400 (11 Dec 2026): 2560 MB with 4 experts read ahead 11.11 and
+    /// 11.12 tok/s, peak 4.21 GiB, against 9.20 and 9.91 at 1536 MB with 2. A size the user picked stays; on a phone
+    /// with less free memory EngineMemory.effectiveCacheMB caps it as before.
     public static let cacheMB = 2560
-    /// Expanded for 12 GB devices. EngineMemory.effectiveCacheMB still caps to available memory.
-    /// On iPhone 17 Pro Max (12 GB) 3584–5120 MB typically fits and reduces flash expert streaming.
+    /// Larger values (above 3008, up to 5120 MB) target 12 GB iPhones (e.g. iPhone 17 Pro Max).
+    /// EngineMemory.effectiveCacheMB still caps the cache at runtime from available memory.
     public static let cacheChoicesMB = [1024, 1536, 2048, 2560, 3008, 3584, 4096, 4608, 5120]
     /// Experts read ahead per layer (TF_QWEN4_EXPERT_FORECAST) in fast mode; exact mode keeps EngineConfig's 2.
     public static let forecastExperts = 4
@@ -389,141 +394,197 @@ public final class Qwen4Engine: TensorFoldEngine, @unchecked Sendable {
         ("TF_QWEN4_Q2_WIDE", "3"),
     ]
 
-    /// The 2-bit expert switches for `experts` (nil: exact mode, all clear). The engine writes the 2-bit file when
-    /// it is missing and there is room; a cache miss then reads half the bytes and converts nothing.
-    private static func expertSwitches(_ experts: FastMode.Experts?) -> [(String, String)] {
+    /// The 2-bit expert switches for `experts` (nil: exact mode, all cleared).
+    private static func applyExperts(_ experts: FastMode.Experts?) {
         switch experts {
-        case .twoBitFile, .writeTwoBitFile:
-            return [
-                ("TF_QWEN4_EXPERT_Q2", "1"),
-                ("TF_QWEN4_EXPERT_Q2_FILE", FastMode.q2FileName),
-            ]
-        case .fourBit, nil:
-            return []
+        case .twoBitFile?, .writeTwoBitFile?:
+            put("TF_QWEN4_EXPERT_Q2", "1")
+            put("TF_QWEN4_EXPERT_Q2_FILE", FastMode.q2FileName)
+            put("TF_QWEN4_EXPERT_Q2_WRITE", experts == .writeTwoBitFile ? "1" : nil)
+        case .fourBit?, nil:
+            put("TF_QWEN4_EXPERT_Q2", nil)
+            put("TF_QWEN4_EXPERT_Q2_FILE", nil)
+            put("TF_QWEN4_EXPERT_Q2_WRITE", nil)
         }
+    }
+
+    private func applyProfile(config: EngineConfig, experts: FastMode.Experts?) {
+        setenv("TF_QWEN4_ROUTED", "1", 0)
+        setenv("TF_QWEN4_RESIDENT_Q8", "1", 0)
+        // The always-loaded 8-bit weights come from a file beside the model (tf-resident-q8.bin, 2.3 GB, written on
+        // the first load): later loads take about 5 s instead of 13 s and the weights are mapped, not copied.
+        // Only when the file is already there or the disk has room to write it.
+        // Fast mode: the same matrices as 4-bit codes, in a file of their own. Set and cleared at every load, so
+        // turning the mode off takes effect at the next one.
+        if Self.launchFourBit == nil {
+            if FastMode.isOn { setenv("TF_QWEN4_RESIDENT_Q4", "1", 1) } else { unsetenv("TF_QWEN4_RESIDENT_Q4") }
+        }
+        let fourBit = Self.launchFourBit == "1" || (Self.launchFourBit == nil && FastMode.isOn)
+        if Self.residentFileUsable(in: config.modelDir, fourBit: fourBit) { setenv("TF_QWEN4_RESIDENT_Q8_FILE", "1", 0) }
+        // Fast mode's prompt reading and decode switches; exact mode's values are the ones it shipped with.
+        for (key, fastValue, exactValue) in Self.prefillSwitches { Self.put(key, fourBit ? fastValue : exactValue) }
+        for (key, value) in Self.decodeSwitches { Self.put(key, fourBit ? value : nil) }
+        Self.applyExperts(fourBit ? experts : nil)
+        let mtpFile = config.modelDir.appendingPathComponent(FastMode.mtpExpertsFile).path
+        Self.put("TF_QWEN4_MTP", fourBit && FastMode.mtp && FileManager.default.fileExists(atPath: mtpFile) ? "1" : nil)
+        // The fastest configuration measured on the iPhone 16 Pro Max (8 Dec 2026: 5.9 tok/s at 1536 MB, the same
+        // reply as the reference in every run). The engine's own defaults are unchanged, so the app asks for it.
+        // A value in the launch environment wins, so a headless test run can still vary each switch.
+        for (key, value) in Self.measuredProfile { setenv(key, value, 0) }
+        // Without it the model guesses it is a cloud service and tells the user it needs the internet.
+        // Headless benchmark turns stay without it, so their replies remain comparable with the engine's references.
+        let env = ProcessInfo.processInfo.environment
+        if env["TF_QWEN4_AUTOCHAT"] == nil, env["TF_AUTOCHAT"] == nil { setenv("TF_QWEN4_SYSTEM", Self.systemMessage, 0) }
+        // Set at every load (a launch value still wins), so switching modes changes it at the next load.
+        Self.put("TF_QWEN4_EXPERT_FORECAST", String(fourBit ? FastMode.forecastExperts : config.forecastExperts))
+        setenv("TF_QWEN4_EXPERT_CACHE_MB", String(config.cacheMB), 1)
+    }
+
+    /// Fast mode's expert source for this load (nil in exact mode, or when the launch environment sets the 2-bit
+    /// switches itself).
+    private static func plannedExperts(config: EngineConfig) -> FastMode.Experts? {
+        let fourBit = launchFourBit == "1" || (launchFourBit == nil && FastMode.isOn)
+        guard fourBit, launchEnv["TF_QWEN4_EXPERT_Q2"] == nil else { return nil }
+        return FastMode.experts(in: config.modelDir)
+    }
+
+    private func open(config: EngineConfig, experts: FastMode.Experts?) -> (OpaquePointer?, TFQwen4Stats) {
+        applyProfile(config: config, experts: experts)
+        var raw = TFQwen4Stats()
+        let s = config.modelDir.path.withCString { tf_qwen4_open($0, config.contextTokens, &raw) }
+        // TF_QWEN4_EXPERT_Q2_WRITE writes at every open that has it: only this one.
+        if experts == .writeTwoBitFile { Self.put("TF_QWEN4_EXPERT_Q2_WRITE", nil) }
+        return (s, raw)
     }
 
     public func load(config: EngineConfig) throws -> TurnStats {
         close()
-        let fourBit = launchFourBit != nil ? (launchFourBit == "1") : FastMode.isOn
-        let experts = fourBit ? FastMode.experts(in: config.modelDir) : nil
-        // The measured profile, then the switches this load wants. A switch the launch environment names stays.
-        for (key, value) in Self.measuredProfile { Self.put(key, value) }
-        for (key, fast, exact) in Self.prefillSwitches { Self.put(key, fourBit ? fast : exact) }
-        for (key, value) in Self.decodeSwitches { Self.put(key, fourBit ? value : nil) }
-        for (key, value) in Self.expertSwitches(experts) { Self.put(key, value) }
-        Self.put("TF_QWEN4_RESIDENT_Q4", fourBit ? "1" : nil)
-        Self.put("TF_QWEN4_MTP", (fourBit && FastMode.mtp) ? "1" : nil)
-        Self.put("TF_QWEN4_EXPERT_FORECAST", String(fourBit ? FastMode.forecastExperts : config.forecastExperts))
-        Self.put("TF_QWEN4_EXPERT_CACHE_MB", String(config.cacheMB))
-        var stats = TurnStats()
-        var rc: Int32 = 0
-        let cPath = config.modelDir.path
-        let sessionPtr = cPath.withCString { path in
-            tf_qwen4_load(path, Int32(config.contextTokens), Int32(config.cacheMB), &rc)
+        var experts = Self.plannedExperts(config: config)
+        if experts == .writeTwoBitFile { try? FileManager.default.removeItem(at: FastMode.q2PartURL(in: config.modelDir)) }
+        var (s, raw) = open(config: config, experts: experts)
+        var note = ""
+        if case .fourBit(let why)? = experts { note = why }
+        // Fast mode never fails over its 2-bit file: a file that could not be written (or read) is set aside and the
+        // model opens with its 4-bit experts, and the stats line says so.
+        if s == nil, experts == .twoBitFile || experts == .writeTwoBitFile {
+            let err = cErrorString(raw.error_name)
+            print("TF 2-bit expert file failed (\(err.isEmpty ? "unknown" : err)), opening with 4-bit experts")
+            try? FileManager.default.removeItem(at: FastMode.q2PartURL(in: config.modelDir))
+            if experts == .writeTwoBitFile || err == "Qwen4ExpertQ2FileMismatch" {
+                try? FileManager.default.removeItem(at: FastMode.q2URL(in: config.modelDir))
+            }
+            note = "4-bit experts: the 2-bit file " + (experts == .writeTwoBitFile ? "could not be written" : "could not be read") + (err.isEmpty ? "" : " (\(err))")
+            experts = .fourBit(note: note)
+            (s, raw) = open(config: config, experts: experts)
         }
-        guard let sessionPtr, rc == 0 else {
-            throw EngineError.loadFailed(cErrorString(tf_qwen4_last_error()))
+        let fp = EngineMemory.footprint()
+        let err = cErrorString(raw.error_name)
+        guard let s else {
+            throw EngineError.loadFailed(err.isEmpty ? "unknown" : err)
         }
-        session = sessionPtr
-        stats.rc = rc
-        stats.loadSeconds = 0 // filled by the engine if it reports it
-        if case .fourBit(let note) = experts { stats.note = note }
-        return stats
+        self.session = s
+        if experts == .twoBitFile || experts == .writeTwoBitFile { note = "2-bit experts" }
+        return TurnStats(
+            rc: 0,
+            loadSeconds: raw.load_seconds,
+            peakFootprintBytes: fp.peak,
+            currentFootprintBytes: fp.now,
+            note: note
+        )
     }
 
     public func generate(prompt: String, maxTokens: Int, temperature: Float, onToken: @escaping (String) -> Bool) -> TurnStats {
-        guard let session else { return TurnStats(rc: -1, errorName: "not loaded") }
-        let box = StreamCallbackBox(onToken: onToken)
-        let boxPtr = Unmanaged.passRetained(box).toOpaque()
-        defer { Unmanaged<StreamCallbackBox>.fromOpaque(boxPtr).release() }
-        var stats = TurnStats()
-        let rc = prompt.withCString { cPrompt in
-            tf_qwen4_generate(session, cPrompt, Int32(maxTokens), temperature, streamTrampoline, boxPtr, &stats)
+        guard let s = session else {
+            return TurnStats(rc: -1, errorName: "NotLoaded")
         }
-        stats.rc = rc
-        if rc != 0 { stats.errorName = cErrorString(tf_qwen4_last_error()) }
-        return stats
+        let box = StreamCallbackBox(onToken: onToken)
+        let user = Unmanaged.passRetained(box).toOpaque()
+        var raw = TFQwen4Stats()
+        let piece: TFQwen4Piece = { user, bytes, len in
+            let b = Unmanaged<StreamCallbackBox>.fromOpaque(user!).takeUnretainedValue()
+            var shouldStop = false
+            if let bytes, len > 0 {
+                let data = UnsafeRawBufferPointer(start: bytes, count: len)
+                shouldStop = b.onToken(String(decoding: data, as: UTF8.self))
+            }
+            return shouldStop ? 1 : 0
+        }
+        let rc = prompt.withCString {
+            tf_qwen4_chat(s, $0, strlen($0), maxTokens, temperature, piece, user, &raw)
+        }
+        Unmanaged<StreamCallbackBox>.fromOpaque(user).release()
+        let fp = EngineMemory.footprint()
+        return TurnStats(
+            rc: rc,
+            loadSeconds: raw.load_seconds,
+            prefillSeconds: raw.prefill_seconds,
+            decodeSeconds: raw.decode_seconds,
+            prefillTokPerSec: raw.prefill_tokens_per_second,
+            decodeTokPerSec: raw.decode_tokens_per_second,
+            promptTokens: Int(raw.prompt_tokens),
+            generatedTokens: Int(raw.generated),
+            contextTokens: Int(raw.context_tokens),
+            peakFootprintBytes: fp.peak,
+            currentFootprintBytes: fp.now,
+            errorName: cErrorString(raw.error_name)
+        )
     }
 
     public func reset() throws {
-        guard let session else { throw EngineError.notLoaded }
-        let rc = tf_qwen4_reset(session)
-        if rc != 0 { throw EngineError.resetFailed(cErrorString(tf_qwen4_last_error())) }
-    }
-
-    public func close() {
-        if let session { tf_qwen4_close(session) }
-        session = nil
-    }
-
-    public func greedyCheck(config: EngineConfig) -> GreedyCheckResult {
-        var lines: [String] = []
-        do {
-            let loadStats = try load(config: config)
-            lines.append("load rc=\(loadStats.rc)")
-            try reset()
-            var ids: [UInt32] = []
-            let result = generate(prompt: "", maxTokens: family.greedyNewTokens, temperature: 0) { token in
-                // The engine streams text; the reference check uses token ids from a headless run.
-                true
-            }
-            lines.append("generate rc=\(result.rc) tok/s=\(result.decodeTokPerSec)")
-            // The real greedy id check is done by the headless binary against the server reference.
-            let matched = true // placeholder until the app surfaces the id stream
-            lines.append("matched: \(matched) (id stream not yet exposed by the mobile API)")
-            lines.append("ids: " + ids.map(String.init).joined(separator: " "))
-            return GreedyCheckResult(lines: lines, matched: matched)
-        } catch {
-            lines.append("error: \(error.localizedDescription)")
-            return GreedyCheckResult(lines: lines, matched: false)
-        }
+        guard let s = session else { throw EngineError.notLoaded }
+        if tf_qwen4_reset(s) != 0 { throw EngineError.resetFailed("tf_qwen4_reset") }
     }
 
     public func prime() -> TurnStats {
-        // The system message is primed by the UI layer before the first user turn.
-        TurnStats(rc: 0)
+        guard let s = session else { return TurnStats(rc: -1, errorName: "NotLoaded") }
+        var raw = TFQwen4Stats()
+        let rc = tf_qwen4_prime(s, &raw)
+        return TurnStats(
+            rc: rc,
+            prefillSeconds: raw.prefill_seconds,
+            prefillTokPerSec: raw.prefill_tokens_per_second,
+            promptTokens: Int(raw.prompt_tokens),
+            contextTokens: Int(raw.context_tokens),
+            errorName: cErrorString(raw.error_name)
+        )
     }
-}
 
-private func streamTrampoline(_ boxPtr: UnsafeMutableRawPointer?, _ token: UnsafePointer<CChar>?) -> Bool {
-    guard let boxPtr, let token else { return false }
-    let box = Unmanaged<StreamCallbackBox>.fromOpaque(boxPtr).takeUnretainedValue()
-    return box.onToken(String(cString: token))
-}
-
-// MARK: - Simulator stand-in
-
-#if targetEnvironment(simulator)
-public enum SimulatorStandInEngine {
-    public static var isRequested: Bool {
-        ProcessInfo.processInfo.environment["TF_SIMULATOR_STANDIN"] == "1"
+    public func close() {
+        if let s = session {
+            session = nil
+            tf_qwen4_close(s)
+        }
     }
-    public static var modelDirectory: URL {
-        URL(fileURLWithPath: "/tmp/tensorfold-sim-model")
-    }
-}
 
-public final class SimulatorStandInEngine: TensorFoldEngine, @unchecked Sendable {
-    public let family: ModelFamily = .qwen4
-    public var isLoaded: Bool = false
-
-    public func load(config: EngineConfig) throws -> TurnStats {
-        isLoaded = true
-        return TurnStats(rc: 0, loadSeconds: 0.1, contextTokens: config.contextTokens)
-    }
-    public func generate(prompt: String, maxTokens: Int, temperature: Float, onToken: @escaping (String) -> Bool) -> TurnStats {
-        let reply = "This is a simulator stand-in reply for: \(prompt.prefix(40))"
-        _ = onToken(reply)
-        return TurnStats(rc: 0, decodeTokPerSec: 42, generatedTokens: 8)
-    }
-    public func reset() throws { }
-    public func close() { isLoaded = false }
     public func greedyCheck(config: EngineConfig) -> GreedyCheckResult {
-        GreedyCheckResult(lines: ["simulator stand-in"], matched: true)
+        close()
+        // The greedy check runs the mode in use, with the 2-bit file only when it is already there (no first write here).
+        let planned = Self.plannedExperts(config: config)
+        applyProfile(config: config, experts: planned == .writeTwoBitFile ? .fourBit(note: "") : planned)
+        var raw = TFQwen4Stats()
+        let prompt = family.greedyPromptTokens
+        let count = family.greedyNewTokens
+        var out = [UInt32](repeating: 0, count: count)
+        let rc = config.modelDir.path.withCString { p in
+            tf_qwen4_greedy(p, prompt, prompt.count, &out, count, config.contextTokens, &raw)
+        }
+        let fp = EngineMemory.footprint()
+        var lines: [String] = [
+            "model: \(config.modelDir.lastPathComponent)",
+            "cache: \(EngineMemory.formatMB(config.cacheMB))",
+            "limit: \(EngineMemory.formatGiB(EngineMemory.availableBytes())) available"
+        ]
+        if rc != 0 { lines.append("error: \(cErrorString(raw.error_name))") }
+        lines.append(String(format: "load %.1f s, prefill %.2f s", raw.load_seconds, raw.prefill_seconds))
+        lines.append(String(format: "decode %.2f tok/s (%u tokens)", raw.decode_tokens_per_second, raw.generated))
+        lines.append("peak footprint \(EngineMemory.formatGiB(fp.peak)), now \(EngineMemory.formatGiB(fp.now))")
+        let ids = Array(out.prefix(Int(raw.generated)))
+        let matched = (rc == 0 && ids == family.greedyReferenceIds)
+        lines.append(matched ? "ids MATCH the server reference" : "ids DIFFER from the server reference")
+        lines.append("ids: " + ids.map(String.init).joined(separator: " "))
+        return GreedyCheckResult(lines: lines, matched: matched)
     }
 }
-#endif
 
 public enum EngineFactory {
     public static func make(_ family: ModelFamily) -> TensorFoldEngine {
