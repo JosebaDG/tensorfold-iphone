@@ -54,7 +54,6 @@ final class ChatSession: ObservableObject {
         var isFailure: Bool { if case .failed = self { return true } else { return false } }
     }
 
-    nonisolated static let contextTokens = 4096
     nonisolated static let replyTokens = 512
 
     @Published var selectedModel: ModelFamily
@@ -63,6 +62,8 @@ final class ChatSession: ObservableObject {
     /// Carpetas de modelo encontradas. Con una sola no hay menú: el motor abre esa, como hasta ahora.
     @Published private(set) var modelFolders: [DiscoveredModelFolder] = []
     @Published private(set) var selectedModelFolderKey = ""
+    /// Window the engine opens with. Stored like the cache size; 4096 until a choice is saved.
+    @Published var contextTokens: Int
     /// Qwen4 fast mode (4-bit always-loaded weights, 2-bit experts; faster and less exact). See `FastMode`.
     @Published var fastMode = FastMode.isOn
     @Published var attachedDocument: AttachedDocument? = nil
@@ -113,6 +114,7 @@ final class ChatSession: ObservableObject {
 
         self.selectedModel = initial
         self.cacheMB = EngineMemory.effectiveCacheMB(for: initial)
+        self.contextTokens = ContextWindow.resolved(UserDefaults.standard.integer(forKey: ContextWindow.defaultsKey))
         refreshModelFolders()
         let built = Bundle.main.executablePath.flatMap { try? FileManager.default.attributesOfItem(atPath: $0)[.modificationDate] as? Date }
         EventLog.add("app start, built \(built?.ISO8601Format() ?? "?"), model \(initial.rawValue)")
@@ -182,6 +184,20 @@ final class ChatSession: ObservableObject {
         }
     }
 
+    /// Saves the window and, when the engine is already up, loads it again so `tf_qwen4_open` gets the new size.
+    /// Same reload as a cache change. While a turn is running the menu is disabled and this does nothing.
+    func updateContextTokens(_ newTokens: Int) {
+        guard phase != .generating, phase != .loading else { return }
+        let tokens = ContextWindow.resolved(newTokens)
+        guard tokens != contextTokens else { return }
+        UserDefaults.standard.set(tokens, forKey: ContextWindow.defaultsKey)
+        contextTokens = tokens
+        EventLog.add("window \(tokens) tokens")
+        if phase == .ready || phase.isFailure {
+            reload()
+        }
+    }
+
     func reload() {
         guard phase != .generating, phase != .loading else { return }
         let old = engine
@@ -208,10 +224,10 @@ final class ChatSession: ObservableObject {
         let effectiveCache = EngineMemory.effectiveCacheMB(for: family, requestedMB: cacheMB)
         cacheMB = effectiveCache
         phase = .loading
-        status = "loading \(family.shortName) · cache \(EngineMemory.formatMB(effectiveCache)) · limit \(EngineMemory.formatGiB(EngineMemory.availableBytes()))"
+        status = "loading \(family.shortName) · window \(contextTokens) · cache \(EngineMemory.formatMB(effectiveCache)) · limit \(EngineMemory.formatGiB(EngineMemory.availableBytes()))"
         print("TF before load [\(family.rawValue)]: \(status), footprint \(EngineMemory.formatGiB(EngineMemory.footprint().now)), thermal \(ProcessInfo.processInfo.thermalState.rawValue)")
 
-        let config = EngineConfig(modelDir: dir, contextTokens: Self.contextTokens, cacheMB: effectiveCache)
+        let config = EngineConfig(modelDir: dir, contextTokens: contextTokens, cacheMB: effectiveCache)
         let newEngine = EngineFactory.make(family)
         engineNote = ""
         // Fast mode's first load writes the 2-bit expert file (about 8 GB, 18 s on an iPhone 16 Pro Max): a progress
@@ -241,9 +257,10 @@ final class ChatSession: ObservableObject {
                     self.phase = .ready
                     self.engineNote = stats.note
                     self.status = String(
-                        format: "loaded %@ in %.1f s · cache %@ · peak %@",
+                        format: "loaded %@ in %.1f s · window %d · cache %@ · peak %@",
                         dir.lastPathComponent,
                         stats.loadSeconds,
+                        config.contextTokens,
                         EngineMemory.formatMB(effectiveCache),
                         EngineMemory.formatGiB(stats.peakFootprintBytes)
                     ) + (stats.note.isEmpty ? "" : " · " + stats.note)
@@ -253,7 +270,7 @@ final class ChatSession: ObservableObject {
             } catch {
                 let fp = EngineMemory.footprint()
                 let msg = error.localizedDescription
-                print("TF load failed [\(family.rawValue)]: \(msg), peak \(EngineMemory.formatGiB(fp.peak)), now \(EngineMemory.formatGiB(fp.now)), available \(EngineMemory.formatGiB(EngineMemory.availableBytes())), cache \(effectiveCache) MB")
+                print("TF load failed [\(family.rawValue)]: \(msg), peak \(EngineMemory.formatGiB(fp.peak)), now \(EngineMemory.formatGiB(fp.now)), available \(EngineMemory.formatGiB(EngineMemory.availableBytes())), cache \(effectiveCache) MB, window \(config.contextTokens)")
                 DispatchQueue.main.async {
                     progressTimer?.invalidate()
                     self.phase = .failed(msg)
@@ -301,7 +318,7 @@ final class ChatSession: ObservableObject {
     func documentBudgetChars(questionChars: Int = 0) -> Int {
         let held = contextUsed > 0 ? contextUsed : Self.systemReserveTokens
         let question = max(64, Int((Double(questionChars) / 3.0).rounded(.up)))
-        let tokens = Self.contextTokens - held - Self.replyTokens - 1 - Self.documentFramingTokens - question
+        let tokens = contextTokens - held - Self.replyTokens - 1 - Self.documentFramingTokens - question
         return max(0, Int(Double(tokens) * Self.capCharsPerToken))
     }
 
@@ -381,7 +398,7 @@ final class ChatSession: ObservableObject {
                         self.messages.remove(at: index)
                     }
                     let why = stats.errorName == "ContextFull"
-                        ? "context full (\(Self.contextTokens) tokens): start a new chat"
+                        ? "context full (\(self.contextTokens) tokens): start a new chat"
                         : "error: \(stats.errorName)"
                     self.messages.append(ChatMessage(role: .note, text: why))
                 }
@@ -460,7 +477,7 @@ final class ChatSession: ObservableObject {
         engine = nil
         phase = .loading
         let effectiveCache = EngineMemory.effectiveCacheMB(for: family, requestedMB: cacheMB)
-        let config = EngineConfig(modelDir: dir, contextTokens: Self.contextTokens, cacheMB: effectiveCache)
+        let config = EngineConfig(modelDir: dir, contextTokens: contextTokens, cacheMB: effectiveCache)
 
         queue.async {
             old?.close()

@@ -223,6 +223,20 @@ struct ContentView: View {
                         }
                         .disabled(chat.phase == .generating || chat.phase == .loading)
                         modelFolderMenu
+                        Menu("Window (\(chat.contextTokens))") {
+                            ForEach(ContextWindow.choices, id: \.self) { tokens in
+                                Button {
+                                    chat.updateContextTokens(tokens)
+                                } label: {
+                                    if tokens == chat.contextTokens {
+                                        Label("\(tokens)", systemImage: "checkmark")
+                                    } else {
+                                        Text("\(tokens)")
+                                    }
+                                }
+                            }
+                        }
+                        .disabled(chat.phase == .generating || chat.phase == .loading)
                         Divider()
                         Button {
                             showCheck = true
@@ -439,7 +453,7 @@ struct ContentView: View {
         if !fit.truncated { return doc.isPDF ? "\(pages) · \(tokens)" : tokens }
         if !doc.isPDF { return "first part only · \(tokens)" }
         if fit.pages == 0 { return "part of page 1 of \(doc.pageCount) only · \(tokens)" }
-        return "first \(fit.pages) of \(pages) only (context \(ChatSession.contextTokens) tokens) · \(tokens)"
+        return "first \(fit.pages) of \(pages) only (window \(chat.contextTokens) tokens) · \(tokens)"
     }
 
     private static func compactCount(_ n: Int) -> String {
@@ -551,7 +565,7 @@ struct ContentView: View {
                 .background(TFTheme.surfaceRaised, in: Capsule())
                 .overlay(Capsule().stroke(TFTheme.hotpink.opacity(0.32), lineWidth: 1))
 
-                Text("\(chat.selectedModel.specSubtitle) · Cache \(EngineMemory.formatMB(chat.cacheMB))")
+                Text("\(chat.selectedModel.specSubtitle) · Cache \(EngineMemory.formatMB(chat.cacheMB)) · Window \(chat.contextTokens)")
                     .font(.caption)
                     .foregroundStyle(TFTheme.textMuted)
                     .padding(.top, 2)

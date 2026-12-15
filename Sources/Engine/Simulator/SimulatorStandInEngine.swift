@@ -12,11 +12,12 @@ final class SimulatorStandInEngine: TensorFoldEngine, @unchecked Sendable {
     let family: ModelFamily = .qwen4
     private(set) var isLoaded = false
     private var used = 0
-    private let contextLimit = 4096
+    private var contextLimit = ContextWindow.defaultTokens
 
     func load(config: EngineConfig) throws -> TurnStats {
         isLoaded = true
         used = 0
+        contextLimit = ContextWindow.resolved(config.contextTokens)
         return TurnStats(rc: 0)
     }
 

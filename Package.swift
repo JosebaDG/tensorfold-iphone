@@ -2,6 +2,7 @@
 // The part of the model download that needs no phone: manifest, resume arithmetic, sha256 check, the partial
 // folder and the downloader itself. The app compiles the same files as part of its own target (project.yml takes
 // everything under Sources), so `swift test` on a Mac exercises the code that ships.
+// ContextWindow is the menu of window sizes. The app compiles that file too; this target tests the allowed values.
 import PackageDescription
 
 let package = Package(
@@ -13,11 +14,13 @@ let package = Package(
         .executable(name: "tfdl", targets: ["tfdl"]),
     ],
     targets: [
+        .target(name: "ContextWindow", path: "Sources/ContextWindow"),
         .target(name: "ModelDownloadCore", path: "Sources/Models/Core"),
         .target(name: "VoiceCore", path: "Sources/Voice/Core"),
         .executableTarget(name: "tfdl", dependencies: ["ModelDownloadCore"], path: "Tools/tfdl"),
         .testTarget(name: "ModelDownloadCoreTests", dependencies: ["ModelDownloadCore", "tfdl"], path: "Tests/ModelDownloadCoreTests"),
         .testTarget(name: "VoiceCoreTests", dependencies: ["VoiceCore"], path: "Tests/VoiceCoreTests"),
+        .testTarget(name: "ContextWindowTests", dependencies: ["ContextWindow"], path: "Tests/ContextWindowTests"),
     ],
     swiftLanguageVersions: [.v5]
 )
