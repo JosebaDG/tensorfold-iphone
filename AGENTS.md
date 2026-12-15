@@ -1,6 +1,6 @@
 # AGENTS.md: contexto para agentes (Grok Build / Cursor)
 
-> Fork personal de JosebaDG. Este archivo, `GLOSSARY.md`, `docs/adr/` y `docs/mac.md` no van en un PR a ThinkOffApp/tensorfold-iphone.
+> Fork personal de JosebaDG. Nada de esto va en un PR a ThinkOffApp/tensorfold-iphone: `AGENTS.md`, `GLOSSARY.md`, `docs/adr/`, `docs/mac.md`, `.beads/`, las líneas de Beads/Dolt en `.gitignore`, `README-12GB.md` (salvo las medidas, que se pasan al README del autor) ni la rama `__dolt_remote_info__`. El PR al autor sale de una rama nueva desde `upstream/main` con solo el código y las medidas.
 
 ## Objetivo
 Sacar el máximo a TensorFold (Qwen4-35B-A3B-NVFP4) en un **iPhone 17 Pro Max de 12 GB**, y enviar al autor medidas que en 8 GB no pudo tomar.
