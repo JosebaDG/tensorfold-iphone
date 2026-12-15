@@ -23,6 +23,9 @@ targets:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: org.example.tensorfold
         PRODUCT_NAME: TensorFold
+        # SHA de la app y pin del motor. La medición los lee del Info.plist; el script los pasa al compilar.
+        TF_GIT_SHA: ""
+        TF_ENGINE_PIN: dfc9e456c
         INFOPLIST_FILE: Resources/Info.plist
         CODE_SIGN_ENTITLEMENTS: Resources/TensorFold.entitlements
         SWIFT_OBJC_BRIDGING_HEADER: Resources/TensorFold-Bridging-Header.h
