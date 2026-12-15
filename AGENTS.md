@@ -27,11 +27,11 @@ Al compilar, firmar o instalar en el iPhone, lee `docs/mac.md`. Al tocar código
 - Al terminar, di el SHA, si el push está hecho, y si compiló.
 
 ## Estado
-Ventana en el menú (4096, 8192, 12288, 16384; defecto 4096): SHA d162b05. Medidas 8192 y 16384 en el iPhone, caché 5120 en modo rápido, sin jetsam (SHA 1fc601b).
-Medidas 12 GB (#3, cierra #8): SHA 31c908e, crudo en `benchmarks/iphone17promax-12gb-2026-12-15.jsonl`.
-Caché por defecto según la RAM (#6): SHA c2422dd. En ~12 GB, sin elección guardada, 3584 MB. En 8 GB sigue el defecto del autor. La condición del ADR 0001 se cumplió en 31c908e.
-Menú de 12 GB (#6): SHA d9201f7. En modo normal la lista llega a 5120 (máxima velocidad) y 3584 se lee 3.5 GB. Visto en el iPhone: «Cache 3.5 GB» y la lista 1.0…5.0 con la marca en 3.5.
-Argumento de carpeta (#5): SHA c20843c. `-tfModelFolder` y `-tfRemoveModelFolder`. No cerrada.
-El modelo ya no está en Documentos de `com.josebadg.tensorfold` (15 dic 2026, 13:56). Sigue entero en LocalFrontier (`app.localfrontier.ios`, `Documents/Qwen4-35B-A3B-NVFP4`, fechas del 11 dic). Hay que volver a copiarlo con Archivos. No desinstalar la app.
-Ciclo iOS: comandos verificados en 38b30c8. Plan del PR al autor: `docs/upstream-pr.md`.
-Pendiente del ciclo en el dispositivo: #4 (menú de ventana) y #5, cuando el modelo esté otra vez en Documentos.
+Ventana en el menú (4096, 8192, 12288, 16384; defecto 4096): SHA d162b05.
+Medidas 12 GB (#3, cierra #8): SHA 31c908e.
+Caché por defecto (#6): SHA c2422dd. Menú hasta 5120 y etiqueta 3.5 GB: SHA d9201f7.
+Incidente 4c7f748: `copy to --remove-existing-content` vació Documentos. Joseba volvió a copiar el modelo. El 15 dic 14:20 coincide otra vez con LocalFrontier (27 archivos, expertos 7,53 GB, fechas del 11 dic).
+Telemetría (#1): SHA 577e193. Con `-tfTelemetry`, caché 3584 y ventana 8192, pico 4408 MB y mínimo libre 1736 MB, sin generación. El autochat de las 14:12 murió con `Qwen4ScratchFull` y `exit(0)`, no por jetsam. Arreglo: SHA 8e5e755 (no preparar si no hay mensaje de sistema). Aún no está en el iPhone: `codesign` se quedó en SecurityAgent.
+Carpetas (#5): orden en SHA c5ff820. En el iPhone, `-tfModelFolder Qwen4-35B-A3B-NVFP4` cargó (prime rc 0) y el relanzamiento sin argumento siguió en esa carpeta.
+Ciclo iOS: comandos en 38b30c8 y sección 4 de la regla. Plan del PR: `docs/upstream-pr.md`.
+Pendiente en el dispositivo: instalar 8e5e755 y repetir el autochat; #4 (menú de ventana).
