@@ -1,0 +1,42 @@
+---
+description: Ciclo autónomo build → instalar → interactuar → telemetría → arreglar en el iPhone físico (iOS 27 / Xcode 27). Úsalo al tocar código Swift que se verifica en el iPhone.
+globs: ["**/*.swift", "**/*.xcodeproj/**", "**/*.xcworkspace/**", "project.yml"]
+alwaysApply: false
+---
+
+# Ciclo de desarrollo agéntico en el iPhone (iOS 27 / Xcode 27)
+
+Origen: práctica de la comunidad que trajo Joseba (15 dic 2026), adaptada a este repo. Los comandos marcados **(por verificar)** no se han probado aún en este Mac; el primer agente que los use anota aquí si funcionan.
+
+Bucle cerrado: **compilar → instalar → interactuar → telemetría → arreglar**. Una funcionalidad no está terminada hasta verla funcionar y medirla en el iPhone físico, no solo en el simulador.
+
+## 1. Entorno (lee también `docs/mac.md`)
+- Dispositivo: el iPhone 17 Pro Max de Joseba por cable. Se prefiere siempre al simulador.
+- UDID: `xcrun devicectl list devices`. El esquema es `TensorFold`. El bundle id local es `com.josebadg.tensorfold`, que solo se pasa por parámetro y nunca se commitea.
+- Skills nativas de Xcode, si existen: `xcrun agent skills export` **(por verificar)**. Consulta `device-interaction` y `swiftui-whats-new-27`.
+
+## 2. Compilar e instalar
+1. `xcodegen generate`
+2. `xcodebuild -scheme TensorFold -configuration Release -destination 'id=<UDID>' -derivedDataPath build/device-signed PRODUCT_BUNDLE_IDENTIFIER=com.josebadg.tensorfold DEVELOPMENT_TEAM=LJ9ADV8MC7 CODE_SIGN_STYLE=Automatic -allowProvisioningUpdates build`. Corrige los avisos de concurrencia de Swift 6.
+3. `xcrun devicectl device install app --device <UDID> build/device-signed/Build/Products/Release-iphoneos/TensorFold.app`. **Nunca desinstales la app**: el modelo (decenas de GB) vive en su carpeta Documents.
+4. `xcrun devicectl device process launch --device <UDID> --terminate-existing com.josebadg.tensorfold [-- argumentos]` y guarda el PID.
+
+## 3. Verificación de la UI
+- Preferencia: comprobaciones **por argumento de lanzamiento y archivo de resultados** (como el modo benchmark de #8), que son repetibles y baratas. Después, XCUITest en el dispositivo con `xcodebuild test -destination 'id=<UDID>'`. Como último recurso, control de pantalla por MCP, Device Hub o WebDriverAgent **(por verificar)**.
+- Capturas de pantalla: `xcrun devicectl device screenshot` **(por verificar)**, o desde XCUITest.
+- Criterio: sin solapamientos, textos cortados, bloqueos ni estados vacíos. Recorre el flujo completo: cargar el modelo, cambiar la caché, la ventana y la carpeta, y chatear.
+
+## 4. Telemetría y rendimiento
+- Logs: `xcrun devicectl device syslog --device <UDID> --process TensorFold` **(por verificar)**. Si no existe, usa `log collect --device` o los logs de la app en Documents.
+- Trazas: `xcrun xctrace record --device <UDID> --template "Time Profiler" --launch -- com.josebadg.tensorfold`, o Allocations / VM Tracker para la memoria.
+- Memoria: el pico de `phys_footprint`, el mínimo de `os_proc_available_memory()` e informes JetsamEvent. En este repo, la memoria es lo crítico (caché de expertos y ventana).
+- MetricKit para tendencias entre versiones.
+
+## 5. Definición de terminado
+1. Compila sin errores ni avisos nuevos.
+2. Instalada en el iPhone físico sin perder el modelo.
+3. Verificada la UI (resultado del argumento o test, o captura).
+4. Sin errores críticos en los logs y sin regresiones de memoria o tok/s frente a la última medida de `README-12GB.md`.
+5. Comentario en la issue con el SHA, la evidencia (cifras o captura) y el paso de este ciclo que no se pudo hacer, si lo hubo.
+
+Si el iPhone no está conectado: termina hasta el paso 2 en el simulador, deja la issue abierta con `Refs #N` y escribe en ella qué falta verificar en el dispositivo.
