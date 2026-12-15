@@ -6,14 +6,14 @@ alwaysApply: false
 
 # Ciclo de desarrollo agéntico en el iPhone (iOS 27 / Xcode 27)
 
-Origen: práctica de la comunidad que trajo Joseba (15 dic 2026), adaptada a este repo. Los comandos marcados **(por verificar)** no se han probado aún en este Mac; el primer agente que los use anota aquí si funcionan.
+Origen: práctica de la comunidad que trajo Joseba (15 dic 2026), adaptada a este repo. Los comandos que estaban **(por verificar)** se probaron en este Mac el 15 dic 2026.
 
 Bucle cerrado: **compilar → instalar → interactuar → telemetría → arreglar**. Una funcionalidad no está terminada hasta verla funcionar y medirla en el iPhone físico, no solo en el simulador.
 
 ## 1. Entorno (lee también `docs/mac.md`)
 - Dispositivo: el iPhone 17 Pro Max de Joseba por cable. Se prefiere siempre al simulador.
 - UDID: `xcrun devicectl list devices`. El esquema es `TensorFold`. El bundle id local es `com.josebadg.tensorfold`, que solo se pasa por parámetro y nunca se commitea.
-- Skills nativas de Xcode, si existen: `xcrun agent skills export` **(por verificar)**. Consulta `device-interaction` y `swiftui-whats-new-27`.
+- Skills nativas de Xcode: `xcrun agent skills export` **(verificado)**. Escribe las skills en disco, entre ellas `device-interaction` y `swiftui-whats-new-27`. Consulta esas dos antes de una pantalla o de una prueba en el dispositivo.
 
 ## 2. Compilar e instalar
 1. `xcodegen generate`
@@ -22,12 +22,12 @@ Bucle cerrado: **compilar → instalar → interactuar → telemetría → arreg
 4. `xcrun devicectl device process launch --device <UDID> --terminate-existing com.josebadg.tensorfold [-- argumentos]` y guarda el PID.
 
 ## 3. Verificación de la UI
-- Preferencia: comprobaciones **por argumento de lanzamiento y archivo de resultados** (como el modo benchmark de #8), que son repetibles y baratas. Después, XCUITest en el dispositivo con `xcodebuild test -destination 'id=<UDID>'`. Como último recurso, control de pantalla por MCP, Device Hub o WebDriverAgent **(por verificar)**.
-- Capturas de pantalla: `xcrun devicectl device screenshot` **(por verificar)**, o desde XCUITest.
+- Preferencia: comprobaciones **por argumento de lanzamiento y archivo de resultados** (como el modo benchmark de #8), que son repetibles y baratas. Después, XCUITest en el dispositivo con `xcodebuild test -destination 'id=<UDID>'`. Control de pantalla por MCP o Device Hub: en esta sesión `xcrun mcpbridge` no contestó y el agente no tiene herramientas DeviceInteraction **(no disponible aquí)**. No pulses la pantalla si basta con un argumento o una captura.
+- Capturas: `xcrun devicectl device screenshot` no existe. El comando que funciona es `xcrun devicectl device capture screenshot --device <UDID> --destination archivo.png` **(verificado)**, 15 dic 2026, 1320×2868.
 - Criterio: sin solapamientos, textos cortados, bloqueos ni estados vacíos. Recorre el flujo completo: cargar el modelo, cambiar la caché, la ventana y la carpeta, y chatear.
 
 ## 4. Telemetría y rendimiento
-- Logs: `xcrun devicectl device syslog --device <UDID> --process TensorFold` **(por verificar)**. Si no existe, usa `log collect --device` o los logs de la app en Documents.
+- Logs: `xcrun devicectl device syslog` no existe. `log collect --device-udid <UDID>` responde `Must be root to collect logs from attached device` **(no sirve sin root)**. Lo que sí se puede leer sin root es la salida del lanzamiento y los archivos de la app en Documents (por ejemplo `Documents/benchmark/results.jsonl`).
 - Trazas: `xcrun xctrace record --device <UDID> --template "Time Profiler" --launch -- com.josebadg.tensorfold`, o Allocations / VM Tracker para la memoria.
 - Memoria: el pico de `phys_footprint`, el mínimo de `os_proc_available_memory()` e informes JetsamEvent. En este repo, la memoria es lo crítico (caché de expertos y ventana).
 - MetricKit para tendencias entre versiones.
