@@ -37,6 +37,13 @@ public enum ModelFamily: String, CaseIterable, Identifiable, Sendable {
         }
     }
 
+    /// Carpeta de modelo elegida. Sin valor guardado, el motor abre la primera, como hasta ahora.
+    public var modelFolderDefaultsKey: String {
+        switch self {
+        case .qwen4: return "tf.qwen4.modelFolder"
+        }
+    }
+
     public var defaultCacheMB: Int {
         switch self {
         // Sizes of the fastest measured runs on the iPhone 16 Pro Max (8 Dec 2026; fast mode 9 Dec 2026).
@@ -265,49 +272,55 @@ public enum EngineMemory {
     }
 }
 
-/// Discovers model directories placed in the app's Documents folder by inspecting config.json and folder names.
+/// Una carpeta de modelo ya encontrada en Documentos. `key` es lo que se guarda en UserDefaults.
+public struct DiscoveredModelFolder: Equatable, Identifiable {
+    public let key: String
+    public let label: String
+    public let url: URL
+    public var id: String { key }
+}
+
+/// Carpetas de modelo en Documentos. El motor abre la guardada; si no hay elección, la primera, como hasta ahora.
 public enum ModelDiscovery {
-    public static func directory(for family: ModelFamily) -> URL? {
+    public static func folders(for family: ModelFamily) -> [DiscoveredModelFolder] {
         #if targetEnvironment(simulator)
-        if SimulatorStandInEngine.isRequested { return SimulatorStandInEngine.modelDirectory }
+        if SimulatorStandInEngine.isRequested {
+            let url = SimulatorStandInEngine.modelDirectory
+            return [DiscoveredModelFolder(key: url.lastPathComponent, label: url.lastPathComponent, url: url)]
+        }
         #endif
         let docs = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0]
-        var candidates: [URL] = []
-        if FileManager.default.fileExists(atPath: docs.appendingPathComponent("config.json").path) {
-            candidates.append(docs)
+        return ModelFolderScan.scan(documents: docs, token: token(for: family)).map { url in
+            DiscoveredModelFolder(
+                key: ModelFolderScan.key(of: url, documents: docs),
+                label: ModelFolderScan.label(of: url, documents: docs),
+                url: url
+            )
         }
-        let kids = (try? FileManager.default.contentsOfDirectory(at: docs, includingPropertiesForKeys: nil)) ?? []
-        // A folder ending in .partial is a model download that is not complete and verified yet: never a model.
-        for kid in kids where !kid.lastPathComponent.hasSuffix(".partial")
-            && FileManager.default.fileExists(atPath: kid.appendingPathComponent("config.json").path) {
-            candidates.append(kid)
-        }
-        // Prefer an exact family match via config.json model_type / architectures or folder name.
-        if let exact = candidates.first(where: { matches(url: $0, family: family) }) {
-            return exact
-        }
-        // If only one model folder exists and no other family claims it, only return it if it matches.
-        return nil
+    }
+
+    /// La carpeta que el motor debe abrir: la elección si sigue ahí, si no la primera que ya se abría.
+    public static func directory(for family: ModelFamily) -> URL? {
+        chosen(for: family, in: folders(for: family))?.url
+    }
+
+    /// Misma regla que `ModelFolderScan.choose`: la clave guardada si sigue en la lista, si no la primera.
+    public static func chosen(for family: ModelFamily, in found: [DiscoveredModelFolder]) -> DiscoveredModelFolder? {
+        #if targetEnvironment(simulator)
+        if SimulatorStandInEngine.isRequested { return found.first }
+        #endif
+        let saved = UserDefaults.standard.string(forKey: family.modelFolderDefaultsKey)
+        if let saved, let hit = found.first(where: { $0.key == saved }) { return hit }
+        return found.first
     }
 
     public static func availableFamilies() -> [ModelFamily] {
         ModelFamily.offered.filter { directory(for: $0) != nil }
     }
 
-    private static func matches(url: URL, family: ModelFamily) -> Bool {
-        let name = url.lastPathComponent.lowercased()
-        let configURL = url.appendingPathComponent("config.json")
-        var modelType = ""
-        if let data = try? Data(contentsOf: configURL),
-           let obj = try? JSONSerialization.jsonObject(with: data) as? [String: Any] {
-            modelType = (obj["model_type"] as? String ?? "").lowercased()
-            if let archs = obj["architectures"] as? [String] {
-                modelType += " " + archs.joined(separator: " ").lowercased()
-            }
-        }
+    private static func token(for family: ModelFamily) -> String {
         switch family {
-        case .qwen4:
-            return modelType.contains("qwen") || name.contains("qwen")
+        case .qwen4: return "qwen"
         }
     }
 }

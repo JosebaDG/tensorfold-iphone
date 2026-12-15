@@ -415,6 +415,26 @@ struct ModelDownloadSheet: View {
 }
 
 extension ContentView {
+    /// Con una sola carpeta este menú no sale: el motor sigue abriendo esa.
+    @ViewBuilder var modelFolderMenu: some View {
+        if chat.modelFolders.count > 1 {
+            Menu("Model folder (\(chat.selectedModelFolderLabel))") {
+                ForEach(chat.modelFolders) { folder in
+                    Button {
+                        chat.selectModelFolder(folder.key)
+                    } label: {
+                        if folder.key == chat.selectedModelFolderKey {
+                            Label(folder.label, systemImage: "checkmark")
+                        } else {
+                            Text(folder.label)
+                        }
+                    }
+                }
+            }
+            .disabled(chat.phase == .generating || chat.phase == .loading)
+        }
+    }
+
     /// Whether the picker should open the download screen for this model.
     func offersDownload(_ family: ModelFamily) -> Bool {
         !chat.availableModels.contains(family) && downloads.manifest(family) != nil
@@ -422,11 +442,17 @@ extension ContentView {
 
     /// A model folder appeared or went away: look again, and load or unload the selected model to match.
     func modelsChanged() {
+        let previousKey = chat.selectedModelFolderKey
         chat.availableModels = ModelDiscovery.availableFamilies()
+        chat.refreshModelFolders()
         let present = chat.availableModels.contains(chat.selectedModel)
         if chat.phase.isFailure, present {
             chat.load()
         } else if chat.phase == .ready, !present {
+            chat.reload()
+        } else if chat.phase == .ready, !previousKey.isEmpty,
+                  !chat.modelFolders.contains(where: { $0.key == previousKey }) {
+            // La carpeta elegida ya no está. El motor abre otra que siga en Documentos.
             chat.reload()
         }
     }

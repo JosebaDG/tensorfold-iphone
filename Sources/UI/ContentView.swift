@@ -222,6 +222,7 @@ struct ContentView: View {
                             }
                         }
                         .disabled(chat.phase == .generating || chat.phase == .loading)
+                        modelFolderMenu
                         Divider()
                         Button {
                             showCheck = true

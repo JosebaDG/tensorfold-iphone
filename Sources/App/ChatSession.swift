@@ -60,6 +60,9 @@ final class ChatSession: ObservableObject {
     @Published var selectedModel: ModelFamily
     @Published var availableModels: [ModelFamily] = []
     @Published var cacheMB: Int
+    /// Carpetas de modelo encontradas. Con una sola no hay menú: el motor abre esa, como hasta ahora.
+    @Published private(set) var modelFolders: [DiscoveredModelFolder] = []
+    @Published private(set) var selectedModelFolderKey = ""
     /// Qwen4 fast mode (4-bit always-loaded weights, 2-bit experts; faster and less exact). See `FastMode`.
     @Published var fastMode = FastMode.isOn
     @Published var attachedDocument: AttachedDocument? = nil
@@ -110,6 +113,7 @@ final class ChatSession: ObservableObject {
 
         self.selectedModel = initial
         self.cacheMB = EngineMemory.effectiveCacheMB(for: initial)
+        refreshModelFolders()
         let built = Bundle.main.executablePath.flatMap { try? FileManager.default.attributesOfItem(atPath: $0)[.modificationDate] as? Date }
         EventLog.add("app start, built \(built?.ISO8601Format() ?? "?"), model \(initial.rawValue)")
     }
@@ -127,6 +131,7 @@ final class ChatSession: ObservableObject {
         UserDefaults.standard.set(family.rawValue, forKey: "tf.selectedModel")
         selectedModel = family
         cacheMB = EngineMemory.effectiveCacheMB(for: family)
+        refreshModelFolders()
         messages = []
         contextUsed = 0
         checkLines = []
@@ -154,6 +159,29 @@ final class ChatSession: ObservableObject {
         }
     }
 
+    var selectedModelFolderLabel: String {
+        modelFolders.first { $0.key == selectedModelFolderKey }?.label ?? ""
+    }
+
+    /// Vuelve a mirar Documentos. La elección guardada se mantiene si esa carpeta sigue ahí.
+    func refreshModelFolders() {
+        let found = ModelDiscovery.folders(for: selectedModel)
+        modelFolders = found
+        selectedModelFolderKey = ModelDiscovery.chosen(for: selectedModel, in: found)?.key ?? ""
+    }
+
+    /// Cambia la carpeta y recarga el motor igual que al cambiar la caché de expertos.
+    func selectModelFolder(_ key: String) {
+        guard key != selectedModelFolderKey, phase != .generating, phase != .loading else { return }
+        UserDefaults.standard.set(key, forKey: selectedModel.modelFolderDefaultsKey)
+        let label = modelFolders.first { $0.key == key }?.label ?? key
+        selectedModelFolderKey = key
+        EventLog.add("model folder \(label)")
+        if phase == .ready || phase.isFailure {
+            reload()
+        }
+    }
+
     func reload() {
         guard phase != .generating, phase != .loading else { return }
         let old = engine
@@ -167,6 +195,7 @@ final class ChatSession: ObservableObject {
     }
 
     func load() {
+        refreshModelFolders()
         guard phase == .idle || phase.isFailure else { return }
         availableModels = ModelDiscovery.availableFamilies()
         let family = selectedModel
