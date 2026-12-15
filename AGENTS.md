@@ -5,8 +5,12 @@
 ## Objetivo
 Sacar el máximo rendimiento a TensorFold (Qwen4-35B-A3B-NVFP4) en un **iPhone 17 Pro Max de 12 GB**, y enviar al autor sugerencias respaldadas por datos. El autor solo ha podido medir en un iPhone 16 Pro Max de 8 GB, así que nuestras mediciones con 12 GB son la aportación principal.
 
-## Mesa
-El tablero vivo es [`MESA.md`](MESA.md): líneas de trabajo, conceptos y notas para Joseba. Léelo justo después de este archivo. El estado ya no se copia aquí, para que no haya dos sitios que se desactualicen.
+## Tablero
+El trabajo se coordina con [Beads](https://github.com/gastownhall/beads) (`bd` 1.4.0). Es el tracker que la comunidad usa para que varios agentes no se pisen: cada línea es una issue con dependencias, se reclama de forma atómica y los conceptos viven en `bd remember`. Gas Town es el sistema entero (alcalde, workers, cola de merge) y aquí sobra: solo hace falta esta pieza.
+
+`MESA.md` está retirada. No abras listas de tareas en markdown.
+
+En el Mac, una vez: `brew install beads`. En un clon nuevo: `bd bootstrap`. Al empezar una sesión: `bd dolt pull` y `bd prime`. Al terminar: `bd dolt push`.
 
 ## Entorno del Mac (worker privado "M!0", /Users/TheEdge)
 - Clon de la app: `/Users/TheEdge/tensorfold-iphone`. Xcode 27.2 y `xcodegen` 2.49.1 en `/opt/homebrew/bin`.
@@ -19,8 +23,8 @@ El tablero vivo es [`MESA.md`](MESA.md): líneas de trabajo, conceptos y notas p
 - El usuario es autodidacta: explica brevemente el porqué de cada decisión.
 - Gasta pocos tokens. Los cambios pequeños, directos. Los grandes, con un alcance concreto. No explores todo el repo si no hace falta.
 - Usa el Mac solo para compilar e instalar en el iPhone. El resto del trabajo de código puede hacerse en la nube.
-- Deja rastro en el repo: commits claros con convención (`feat:`, `fix:`, `docs:`). El estado de la línea va en `MESA.md`. El detalle de una medida va en `README-12GB.md`.
-- Antes de editar código, reserva la línea en `MESA.md` (nombre, `en curso`, fecha) y haz push de esa reserva. Si ya está `en curso` a nombre de otro, no la toques.
+- Deja rastro en el repo: commits claros con convención (`feat:`, `fix:`, `docs:`). El estado de la línea va en Beads. El detalle de una medida va en `README-12GB.md`.
+- Antes de editar código: `bd dolt pull`, `bd ready`, y `bd update <id> --claim`. Si el claim falla, otro la tiene: no la toques. No reclames el epic `tf-ez4` ni nada con etiqueta `humano` (eso es de Joseba, en el iPhone). Al soltarla: `bd close <id> --reason "..."`. Un concepto nuevo: `bd remember "..." --key nombre`. Cita archivo y símbolo, no números de línea.
 - Nunca hagas force-push ni toques `main` sin pedirlo. Los cambios van en ramas de feature.
 - No subas `vendor/`, el proyecto generado ni nada firmado o personal (bundle ID, team).
 - Al terminar, reporta el SHA, si el push está hecho y el resultado de la compilación.
