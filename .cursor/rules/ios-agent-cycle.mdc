@@ -19,6 +19,8 @@ Bucle cerrado: **compilar → instalar → interactuar → telemetría → arreg
 1. `xcodegen generate`
 2. `xcodebuild -scheme TensorFold -configuration Release -destination 'id=<UDID>' -derivedDataPath build/device-signed PRODUCT_BUNDLE_IDENTIFIER=com.josebadg.tensorfold DEVELOPMENT_TEAM=LJ9ADV8MC7 CODE_SIGN_STYLE=Automatic -allowProvisioningUpdates build`. Corrige los avisos de concurrencia de Swift 6.
 3. `xcrun devicectl device install app --device <UDID> build/device-signed/Build/Products/Release-iphoneos/TensorFold.app`. **Nunca desinstales la app**: el modelo (decenas de GB) vive en su carpeta Documents.
+   - **Nunca uses `devicectl device copy to --remove-existing-content` contra el contenedor de la app**: el 15 dic 2026 vació Documents y borró el modelo. Para copiar al dispositivo, usa una subcarpeta nueva y sin esa opción. Para borrar, borra solo esa subcarpeta. No escribas nada en Documents mientras el modo rápido prepara archivos. Antes de tocar Documents, lista su contenido y confirma que la carpeta del modelo sigue ahí al terminar.
+   - Una carpeta de modelo falsa no debe quedar seleccionada: el escáner devuelve el orden del sistema de archivos y el modo rápido puede empezar a escribir en ella.
 4. `xcrun devicectl device process launch --device <UDID> --terminate-existing com.josebadg.tensorfold [-- argumentos]` y guarda el PID.
 
 ## 3. Verificación de la UI
