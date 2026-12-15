@@ -25,3 +25,6 @@ Al compilar, firmar o instalar en el iPhone, lee `docs/mac.md`. Una medida va en
 - Si el cambio tiene tests en `Tests/`, primero uno que falle.
 - Commits `feat:`, `fix:`, `docs:`. No hagas force-push ni toques `main`. No subas `vendor/`, el proyecto generado, ni bundle id o team.
 - Al terminar, di el SHA, si el push está hecho, y si compiló.
+
+## Estado
+Ventana en el menú (4096, 8192, 12288, 16384; defecto 4096): SHA d162b05. Falta medir 16384 en el iPhone.
