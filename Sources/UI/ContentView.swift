@@ -570,6 +570,15 @@ struct ContentView: View {
                     .font(.caption)
                     .foregroundStyle(TFTheme.textMuted)
                     .padding(.top, 2)
+                if chat.modelFolders.count > 1 {
+                    Text(chat.modelFolders.map { folder in
+                        folder.key == chat.selectedModelFolderKey ? "✓ \(folder.label)" : folder.label
+                    }.joined(separator: "  ·  "))
+                    .font(.caption2)
+                    .foregroundStyle(TFTheme.lavender)
+                    .multilineTextAlignment(.center)
+                    .padding(.top, 4)
+                }
                 if ProcessInfo.processInfo.arguments.contains("-tfCacheMenu") {
                     VStack(alignment: .leading, spacing: 2) {
                         ForEach(chat.selectedModel.cacheChoicesMB, id: \.self) { mb in

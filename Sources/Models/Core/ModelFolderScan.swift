@@ -36,6 +36,41 @@ public enum ModelFolderScan {
         return found
     }
 
+    /// `-tfRemoveModelFolder nombre` pide borrar esa carpeta de prueba. Nil si no viene.
+    public static func folderToRemove(arguments: [String]) -> String? {
+        namedArgument("tfRemoveModelFolder", arguments: arguments)
+    }
+
+    /// `-tfModelFolder nombre` elige esa carpeta sin abrir el menú. Nil si el argumento no viene.
+    public static func launchFolder(arguments: [String], argumentDomain: [String: Any] = [:]) -> String? {
+        if let name = namedArgument("tfModelFolder", arguments: arguments) { return name }
+        if let raw = argumentDomain["tfModelFolder"] as? String {
+            let name = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+            if !name.isEmpty { return name }
+        }
+        return nil
+    }
+
+    private static func namedArgument(_ name: String, arguments: [String]) -> String? {
+        let flag = "-\(name)"
+        let inline = "-\(name)="
+        var index = 0
+        while index < arguments.count {
+            let arg = arguments[index]
+            if arg == flag {
+                let next = index + 1 < arguments.count ? arguments[index + 1] : ""
+                let value = next.trimmingCharacters(in: .whitespacesAndNewlines)
+                return value.isEmpty || value.hasPrefix("-") ? nil : value
+            }
+            if arg.hasPrefix(inline) {
+                let value = String(arg.dropFirst(inline.count)).trimmingCharacters(in: .whitespacesAndNewlines)
+                return value.isEmpty ? nil : value
+            }
+            index += 1
+        }
+        return nil
+    }
+
     /// La carpeta guardada si sigue en la lista. Si no hay elección, o ya no está, la primera: con una sola, es la de siempre.
     public static func choose(from found: [URL], savedKey: String?, documents: URL) -> URL? {
         guard !found.isEmpty else { return nil }

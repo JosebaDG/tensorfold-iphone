@@ -116,13 +116,58 @@ final class ChatSession: ObservableObject {
         let storedCache = UserDefaults.standard.integer(forKey: initial.cacheDefaultsKey)
         self.cacheMB = EngineMemory.effectiveCacheMB(for: initial)
         self.contextTokens = ContextWindow.resolved(UserDefaults.standard.integer(forKey: ContextWindow.defaultsKey))
+        if let probe = ModelFolderScan.folderToRemove(arguments: ProcessInfo.processInfo.arguments) {
+            if removeSmallProbe(named: probe) {
+                if UserDefaults.standard.string(forKey: initial.modelFolderDefaultsKey) == probe {
+                    UserDefaults.standard.removeObject(forKey: initial.modelFolderDefaultsKey)
+                }
+                EventLog.add("borrada carpeta de prueba \(probe)")
+            }
+        }
         refreshModelFolders()
+        if let requested = ModelFolderScan.launchFolder(
+            arguments: ProcessInfo.processInfo.arguments,
+            argumentDomain: UserDefaults.standard.volatileDomain(forName: UserDefaults.argumentDomain)
+        ) {
+            if modelFolders.contains(where: { $0.key == requested }) {
+                UserDefaults.standard.set(requested, forKey: initial.modelFolderDefaultsKey)
+                refreshModelFolders()
+            }
+            EventLog.add("carpeta pedida \(requested)")
+        }
+        let carpetas = modelFolders.map { $0.key == selectedModelFolderKey ? "✓\($0.label)" : $0.label }
+            .joined(separator: ", ")
+        EventLog.add("carpetas [\(carpetas)]")
         let built = Bundle.main.executablePath.flatMap { try? FileManager.default.attributesOfItem(atPath: $0)[.modificationDate] as? Date }
         let ram = ProcessInfo.processInfo.physicalMemory
         let menu = initial.cacheChoicesMB.map { CacheDeExpertos.menuTitle(mb: $0) }.joined(separator: ", ")
         EventLog.add("app start, built \(built?.ISO8601Format() ?? "?"), model \(initial.rawValue), caché de expertos \(self.cacheMB) MB, guardada \(storedCache) MB, ram \(ram)")
         EventLog.add("menú caché [\(menu)]; activa \(CacheDeExpertos.menuTitle(mb: self.cacheMB))")
         print("TF caché de expertos \(self.cacheMB) MB (\(CacheDeExpertos.menuTitle(mb: self.cacheMB))), guardada \(storedCache) MB, ram \(ram), menú [\(menu)]")
+    }
+
+    /// Borra solo una carpeta de prueba, de menos de 1 MB. Nunca el modelo.
+    private func removeSmallProbe(named name: String) -> Bool {
+        guard !name.isEmpty, !name.contains("/"), name != ".", name != ".." else { return false }
+        let docs = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0]
+        let target = docs.appendingPathComponent(name, isDirectory: true)
+        guard FileManager.default.fileExists(atPath: target.path) else { return false }
+        var total: Int64 = 0
+        if let enumerator = FileManager.default.enumerator(at: target, includingPropertiesForKeys: [.fileSizeKey]) {
+            for case let url as URL in enumerator {
+                let size = (try? url.resourceValues(forKeys: [.fileSizeKey]).fileSize) ?? 0
+                total += Int64(size)
+                if total >= 1_000_000 { return false }
+            }
+        }
+        guard total < 1_000_000 else { return false }
+        do {
+            try FileManager.default.removeItem(at: target)
+            return true
+        } catch {
+            EventLog.add("no borro \(name): \(error.localizedDescription)")
+            return false
+        }
     }
 
     private func autochatPrompt() -> String? {

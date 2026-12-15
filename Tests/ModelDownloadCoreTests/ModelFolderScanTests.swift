@@ -49,6 +49,28 @@ final class ModelFolderScanTests: XCTestCase {
         XCTAssertEqual(ModelFolderScan.key(of: named, documents: docs), "MyQwen")
     }
 
+    func testLaunchFolderArgument() {
+        XCTAssertNil(ModelFolderScan.launchFolder(arguments: ["TensorFold"]))
+        XCTAssertEqual(
+            ModelFolderScan.launchFolder(arguments: ["TensorFold", "-tfModelFolder", "tf-probe"]),
+            "tf-probe"
+        )
+        XCTAssertEqual(
+            ModelFolderScan.launchFolder(arguments: ["TensorFold", "-tfModelFolder=MyQwen"]),
+            "MyQwen"
+        )
+        XCTAssertNil(ModelFolderScan.launchFolder(arguments: ["TensorFold", "-tfModelFolder"]))
+        XCTAssertEqual(
+            ModelFolderScan.folderToRemove(arguments: ["TensorFold", "-tfRemoveModelFolder", "tf-probe"]),
+            "tf-probe"
+        )
+        XCTAssertNil(ModelFolderScan.folderToRemove(arguments: ["TensorFold"]))
+        XCTAssertEqual(
+            ModelFolderScan.launchFolder(arguments: ["TensorFold"], argumentDomain: ["tfModelFolder": "tf-probe"]),
+            "tf-probe"
+        )
+    }
+
     private func writeConfig(_ dir: URL, _ json: String) throws {
         try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
         try Data(json.utf8).write(to: dir.appendingPathComponent("config.json"))
