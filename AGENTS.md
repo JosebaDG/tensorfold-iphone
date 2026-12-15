@@ -28,3 +28,4 @@ Al compilar, firmar o instalar en el iPhone, lee `docs/mac.md`. Una medida va en
 
 ## Estado
 Ventana en el menú (4096, 8192, 12288, 16384; defecto 4096): SHA d162b05. Falta medir 16384 en el iPhone.
+Instalada en el iPhone 17 Pro Max: a2ee884, com.josebadg.tensorfold, permiso de memoria: sí
