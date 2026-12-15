@@ -20,7 +20,7 @@ La caché que se aplica sigue limitada en ejecución por `EngineMemory.effective
 
 - `Sources/Engine/TensorFoldEngine.swift`: `ModelFamily.cacheChoicesMB` (caso `qwen4`), `ModelFamily.engineNeedMB`, `FastMode.cacheChoicesMB`, `EngineMemory.availableBytes` y `EngineMemory.effectiveCacheMB`.
 - `Sources/UI/ContentView.swift`: menú «Expert cache».
-- Quién mide cada tamaño está en Beads: `bd show tf-ez4`.
+- Quién mide cada tamaño está en el issue `epic` de GitHub.
 
 ## Cómo probarlo
 
