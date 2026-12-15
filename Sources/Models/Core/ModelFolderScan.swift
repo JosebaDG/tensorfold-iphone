@@ -22,8 +22,35 @@ public enum ModelFolderScan {
         return modelType.contains(needle) || name.contains(needle)
     }
 
+    /// Una carpeta ya aceptada. `complete` es que tiene pesos (un `.safetensors`), no solo `config.json`.
+    public struct Candidate: Equatable {
+        public var key: String
+        public var sortName: String
+        public var complete: Bool
+
+        public init(key: String, sortName: String, complete: Bool) {
+            self.key = key
+            self.sortName = sortName
+            self.complete = complete
+        }
+    }
+
+    /// Pesos completos primero. Dentro de cada grupo, orden alfabético. No el orden del disco.
+    public static func ordered(_ folders: [Candidate]) -> [Candidate] {
+        folders.sorted { a, b in
+            if a.complete != b.complete { return a.complete }
+            return a.sortName.localizedCaseInsensitiveCompare(b.sortName) == .orderedAscending
+        }
+    }
+
+    /// Hay un fichero de pesos, no solo el config. Un `.safetensors` vacío vale en un fixture; el modelo real pesa GB.
+    public static func hasCompleteWeights(_ url: URL) -> Bool {
+        let names = (try? FileManager.default.contentsOfDirectory(at: url, includingPropertiesForKeys: nil)) ?? []
+        return names.contains { $0.lastPathComponent.lowercased().hasSuffix(".safetensors") }
+    }
+
     /// La raíz de Documentos, si ella misma es un modelo, y cada subcarpeta que también lo es.
-    /// El orden es el de siempre: primero la raíz, luego lo que devuelve el sistema de archivos.
+    /// Pesos completos primero; luego el nombre, no el orden del disco.
     public static func scan(documents: URL, token: String) -> [URL] {
         var found: [URL] = []
         if hasConfig(documents), matches(url: documents, token: token) {
@@ -33,7 +60,12 @@ public enum ModelFolderScan {
         for kid in kids where !kid.lastPathComponent.hasSuffix(".partial") && hasConfig(kid) && matches(url: kid, token: token) {
             found.append(kid)
         }
-        return found
+        let ranked = ordered(found.map { url in
+            Candidate(key: key(of: url, documents: documents), sortName: label(of: url, documents: documents), complete: hasCompleteWeights(url))
+        })
+        return ranked.compactMap { candidate in
+            found.first { key(of: $0, documents: documents) == candidate.key }
+        }
     }
 
     /// `-tfRemoveModelFolder nombre` pide borrar esa carpeta de prueba. Nil si no viene.

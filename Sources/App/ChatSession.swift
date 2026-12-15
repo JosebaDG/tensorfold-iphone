@@ -313,6 +313,12 @@ final class ChatSession: ObservableObject {
                     self.engine = newEngine
                     self.contextUsed = 0
                     self.phase = .ready
+                    let docs = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0]
+                    let loadedKey = ModelFolderScan.key(of: dir, documents: docs)
+                    if !loadedKey.isEmpty {
+                        UserDefaults.standard.set(loadedKey, forKey: family.modelFolderDefaultsKey)
+                        self.selectedModelFolderKey = loadedKey
+                    }
                     self.noteTelemetry(event: "idle")
                     self.engineNote = stats.note
                     self.status = String(

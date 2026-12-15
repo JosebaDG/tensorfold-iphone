@@ -27,10 +27,11 @@ final class ModelFolderScanTests: XCTestCase {
         try Data("x".utf8).write(to: docs.appendingPathComponent("notes.txt"))
 
         let found = ModelFolderScan.scan(documents: docs, token: "qwen")
-        let first = try XCTUnwrap(found.first)
-        XCTAssertEqual(ModelFolderScan.key(of: first, documents: docs), ModelFolderScan.documentsKey)
         XCTAssertEqual(Set(found.map(\.lastPathComponent)),
                        Set([docs.lastPathComponent, "Qwen4-35B-A3B-NVFP4", "MyQwen", "copied-weights"]))
+        // Sin pesos, el orden es el nombre: copied-weights, Documents, MyQwen, Qwen4.
+        XCTAssertEqual(found.map { ModelFolderScan.label(of: $0, documents: docs) },
+                       ["copied-weights", "Documents", "MyQwen", "Qwen4-35B-A3B-NVFP4"])
 
         let empty = root.appendingPathComponent("empty")
         try FileManager.default.createDirectory(at: empty, withIntermediateDirectories: true)
@@ -39,14 +40,38 @@ final class ModelFolderScanTests: XCTestCase {
         let picked = try XCTUnwrap(ModelFolderScan.choose(from: found, savedKey: "MyQwen", documents: docs))
         XCTAssertEqual(picked.lastPathComponent, "MyQwen")
         let unset = try XCTUnwrap(ModelFolderScan.choose(from: found, savedKey: nil, documents: docs))
-        XCTAssertEqual(ModelFolderScan.key(of: unset, documents: docs), ModelFolderScan.documentsKey)
+        XCTAssertEqual(unset.lastPathComponent, "copied-weights")
         let missing = try XCTUnwrap(ModelFolderScan.choose(from: found, savedKey: "ya-no-esta", documents: docs))
-        XCTAssertEqual(ModelFolderScan.key(of: missing, documents: docs), ModelFolderScan.documentsKey)
+        XCTAssertEqual(missing.lastPathComponent, "copied-weights")
         XCTAssertNil(ModelFolderScan.choose(from: [], savedKey: "MyQwen", documents: docs))
         XCTAssertEqual(ModelFolderScan.key(of: docs, documents: docs), ModelFolderScan.documentsKey)
         XCTAssertEqual(ModelFolderScan.label(of: docs, documents: docs), "Documents")
         let named = try XCTUnwrap(found.first { $0.lastPathComponent == "MyQwen" })
         XCTAssertEqual(ModelFolderScan.key(of: named, documents: docs), "MyQwen")
+    }
+
+    func testCompleteWeightsSortBeforeAConfigOnlyFolder() throws {
+        let ranked = ModelFolderScan.ordered([
+            ModelFolderScan.Candidate(key: "tf-probe", sortName: "tf-probe", complete: false),
+            ModelFolderScan.Candidate(key: "Qwen4-35B-A3B-NVFP4", sortName: "Qwen4-35B-A3B-NVFP4", complete: true),
+            ModelFolderScan.Candidate(key: "aaa-partial", sortName: "aaa-partial", complete: false),
+            ModelFolderScan.Candidate(key: "Zebra", sortName: "Zebra", complete: true),
+        ])
+        XCTAssertEqual(ranked.map(\.key), ["Qwen4-35B-A3B-NVFP4", "Zebra", "aaa-partial", "tf-probe"])
+
+        let root = FileManager.default.temporaryDirectory
+            .appendingPathComponent("weights-" + UUID().uuidString.prefix(8))
+        let docs = root.appendingPathComponent("Documents")
+        try FileManager.default.createDirectory(at: docs, withIntermediateDirectories: true)
+        addTeardownBlock { try? FileManager.default.removeItem(at: root) }
+        try writeConfig(docs.appendingPathComponent("tf-probe"), #"{"model_type":"qwen2"}"#)
+        let real = docs.appendingPathComponent("Qwen4-35B-A3B-NVFP4")
+        try writeConfig(real, #"{"model_type":"qwen2"}"#)
+        try Data().write(to: real.appendingPathComponent("model-00001-of-00011.safetensors"))
+        let found = ModelFolderScan.scan(documents: docs, token: "qwen")
+        XCTAssertEqual(found.map(\.lastPathComponent), ["Qwen4-35B-A3B-NVFP4", "tf-probe"])
+        XCTAssertTrue(ModelFolderScan.hasCompleteWeights(real))
+        XCTAssertFalse(ModelFolderScan.hasCompleteWeights(docs.appendingPathComponent("tf-probe")))
     }
 
     func testLaunchFolderArgument() {
